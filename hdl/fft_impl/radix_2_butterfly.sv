@@ -25,7 +25,7 @@ module radix_2_butterfly(
 	logic signed [31:0] temp_real_first, temp_real_second;
 	logic signed [31:0] temp_ima_first, temp_ima_second;
 	logic signed [31:0] temp_real, temp_ima;
-
+	//compute the temporary here....
 	always_ff@(posedge clk)begin
 		if(rst)begin
 			temp_real_first  <= '0;
@@ -53,6 +53,12 @@ module radix_2_butterfly(
 		end
 
 	end
+	//shift down the temporary values to 16 bits to match first input and output!...
+	//note we are using Q2:14 fixed point reperesenation here!
+	signed logic[15:0] 16_btemp_real, 16_btemp_ima;
+	//make sure it is a signed operation as well!!
+	assign 16_btemp_ima = temp_ima >>> 14;
+	assign 16_btemp_real = temp_real >>> 14;
 
 
 
