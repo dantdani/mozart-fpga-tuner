@@ -60,18 +60,24 @@ module radix_2_butterfly(
 
 	//for piplining purposes we need to delay signal first input by two clkc cycles 
 	logic signed[31:0] pipelined_first_real_operand[0:1], pipelined_first_imaginary_operand[0:1];
+	logic pipelined_valid[0:1];
 	always_ff@(posedge clk)begin
 		if(rst)begin
+			pipelined_valid[0] 					 <= '0;
+			pipelined_valid[1] 					 <= '0;
 			pipelined_first_real_operand[0]      <= '0;
 			pipelined_first_real_operand[1]      <= '0;
 			pipelined_first_imaginary_operand[0] <= '0;
 			pipelined_first_imaginary_operand[1] <= '0;
 		end else begin
+			pipelined_valid[0]					 <= '0; //let's just have a efault!
 			if(in_valid)begin
 				//latch new data when the there is a new data available!
 				pipelined_first_real_operand[0]      <= sign_extended_first_operand_real;
 				pipelined_first_imaginary_operand[0] <= sign_extended_first_operand_imaginary;
+				pipelined_valid[0]					 <= in_valid;
 			end
+			pipelined_valid[1]					 <= pipelined_valid[0];
 			pipelined_first_real_operand[1]      <= pipelined_first_real_operand[0];
 			pipelined_first_imaginary_operand[1] <= pipelined_first_imaginary_operand[0];
 		end
@@ -84,12 +90,19 @@ module radix_2_butterfly(
 			first_result_imaginary  <= '0;
 			second_result_real      <= '0;
 			second_result_imaginary <= '0;
+			out_valid 				<= '0;
 		end else begin
-			first_result_real <= (pipelined_first_real_operand[1] + temp_real) >>> 14;
-			second_result_real <= (pipelined_first_real_operand[1] - temp_real) >>> 14;
+			out_valid <= '0;
+			first_result_real <= (pipelined_first_real_operand[1] + temp_real) >>> 15;
+			second_result_real <= (pipelined_first_real_operand[1] - temp_real) >>> 15;
 			//imaginary stuff
-			first_result_imaginary <= (pipelined_first_imaginary_operand[1] + temp_ima) >>> 14;
-			second_result_imaginary <= (pipelined_first_imaginary_operand[1] - temp_ima) >>>14;
+			first_result_imaginary <= (pipelined_first_imaginary_operand[1] + temp_ima) >>> 15;
+			second_result_imaginary <= (pipelined_first_imaginary_operand[1] - temp_ima) >>>15;
+
+			//assert out if true
+			if(pipelined_valid[1])begin
+				out_valid <= 1'b1;
+			end
 		end
 	end
 endmodule
