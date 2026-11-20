@@ -60,6 +60,19 @@ module radix_2_butterfly(
 	assign 16_btemp_ima = temp_ima >>> 14;
 	assign 16_btemp_real = temp_real >>> 14;
 
-
-
+	//now compute the butter flies!....
+	always_ff@(posedge clk)begin
+		if(rst)begin
+			first_result_real       <= '0;
+			first_result_imaginary  <= '0;
+			second_result_real      <= '0;
+			second_result_imaginary <= '0;
+		end else begin
+			first_result_real <= first_operand_real + 16_btemp_real;
+			second_result_real <= first_operand_real - 16_btemp_real;
+			//imaginary stuff
+			first_result_imaginary <= first_operand_imaginary + 16_btemp_ima;
+			second_result_imaginary <= first_operand_imaginary - 16_btemp_ima;
+		end
+	end
 endmodule
