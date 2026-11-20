@@ -22,4 +22,38 @@ module radix_2_butterfly(
 	//  second_result = first_operand - t
 	//fixed point, pipelined, out_valid follows in_valid by the latency
 
+	logic signed [31:0] temp_real_first, temp_real_second;
+	logic signed [31:0] temp_ima_first, temp_ima_second;
+	logic signed [31:0] temp_real, temp_ima;
+
+	always_ff@(posedge clk)begin
+		if(rst)begin
+			temp_real_first  <= '0;
+			temp_real_second <= '0;
+			temp_ima_first   <= '0;
+			temp_ima_second  <= '0;
+			temp_real        <= '0;
+			temp_ima         <= '0;
+			first_result_real      <= '0;
+			first_result_imaginary <= '0;
+			second_result_real     <= '0;
+			second_result_imaginary <= '0;
+			out_valid              <= 1'b0;
+		end else begin
+			//compute the temporary value  make it paralallized and piplined actually!...4dsps
+			temp_real_first <= second_operand_real*twiddle_factor_real;		
+			temp_real_second <= second_operand_imaginary*twiddle_factor_imaginary;
+			temp_ima_first <= second_operand_real*twiddle_factor_imaginary; 
+			temp_ima_second <= second_operand_imaginary* twiddle_factor_real;
+
+			//pilpiled so next clk cycle add then up
+			temp_ima <= temp_ima_first + temp_ima_second;
+			temp_real <= temp_real_first + temp_real_second;
+						
+		end
+
+	end
+
+
+
 endmodule
