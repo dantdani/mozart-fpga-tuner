@@ -24,7 +24,7 @@ module radix_2_butterfly(
 
 	logic signed [31:0] temp_real_first, temp_real_second;
 	logic signed [31:0] temp_ima_first, temp_ima_second;
-	logic signed [31:0] temp_real, temp_ima;
+	logic signed [32:0] temp_real, temp_ima;
 	//compute the temporary here....
 	always_ff@(posedge clk)begin
 		if(rst)begin
@@ -48,17 +48,33 @@ module radix_2_butterfly(
 
 			//pilpiled so next clk cycle add then up
 			temp_ima <= temp_ima_first + temp_ima_second;
-			temp_real <= temp_real_first + temp_real_second;
+			temp_real <= temp_real_first - temp_real_second;
 						
 		end
 
 	end
 	//shift down the temporary values to 16 bits to match first input and output!...
 	//note we are using Q2:14 fixed point reperesenation here!
-	signed logic[15:0] 16_btemp_real, 16_btemp_ima;
+	logic signed[15:0] 16_btemp_real, 16_btemp_ima;
 	//make sure it is a signed operation as well!!
 	assign 16_btemp_ima = temp_ima >>> 14;
 	assign 16_btemp_real = temp_real >>> 14;
+
+	//for piplining purposes we need to delay signal first input by two clkc cycles 
+	logic signed[15:0] pipelined_first_real_operand[0:1], pipelined_first_imaginary_operand[0:1];
+	always_ff@(posedge clk)begin
+		if(rst)begin
+			pipelined_first_real_operand[0]      <= '0;
+			pipelined_first_real_operand[1]      <= '0;
+			pipelined_first_imaginary_operand[0] <= '0;
+			pipelined_first_imaginary_operand[1] <= '0;
+		end else begin
+			pipelined_first_real_operand[0]      <= first_operand_real;
+			pipelined_first_real_operand[1]      <= pipelined_first_real_operand[0];
+			pipelined_first_imaginary_operand[0] <= first_operand_imaginary;
+			pipelined_first_imaginary_operand[1] <= pipelined_first_imaginary_operand[0];
+		end
+	end
 
 	//now compute the butter flies!....
 	always_ff@(posedge clk)begin
@@ -68,11 +84,11 @@ module radix_2_butterfly(
 			second_result_real      <= '0;
 			second_result_imaginary <= '0;
 		end else begin
-			first_result_real <= first_operand_real + 16_btemp_real;
-			second_result_real <= first_operand_real - 16_btemp_real;
+			first_result_real <= pipelined_first_real_operand[1] + 16_btemp_real;
+			second_result_real <= pipelined_first_real_operand[1] - 16_btemp_real;
 			//imaginary stuff
-			first_result_imaginary <= first_operand_imaginary + 16_btemp_ima;
-			second_result_imaginary <= first_operand_imaginary - 16_btemp_ima;
+			first_result_imaginary <= pipelined_first_imaginary_operand[1] + 16_btemp_ima;
+			second_result_imaginary <= pipelined_first_imaginary_operand[1] - 16_btemp_ima;
 		end
 	end
 endmodule
