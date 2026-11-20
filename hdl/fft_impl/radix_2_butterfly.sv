@@ -34,11 +34,6 @@ module radix_2_butterfly(
 			temp_ima_second  <= '0;
 			temp_real        <= '0;
 			temp_ima         <= '0;
-			first_result_real      <= '0;
-			first_result_imaginary <= '0;
-			second_result_real     <= '0;
-			second_result_imaginary <= '0;
-			out_valid              <= 1'b0;
 		end else begin
 			//compute the temporary value  make it paralallized and piplined actually!...4dsps
 			temp_real_first <= second_operand_real*twiddle_factor_real;		
@@ -53,15 +48,18 @@ module radix_2_butterfly(
 		end
 
 	end
-	//shift down the temporary values to 16 bits to match first input and output!...
+
+
+	logic signed [31:0] sign_extended_first_operand_real;
+	logic signed [31:0] sign_extended_first_operand_imaginary;
 	//note we are using Q2:14 fixed point reperesenation here!
-	logic signed[15:0] 16_btemp_real, 16_btemp_ima;
-	//make sure it is a signed operation as well!!
-	assign 16_btemp_ima = temp_ima >>> 14;
-	assign 16_btemp_real = temp_real >>> 14;
+	//now match the q2.14 represenation by pusshing the input data by 14 bits up for us to do the addition 
+	assign sign_extended_first_operand_imaginary = first_operand_imaginary <<< 14;
+	assign sign_extended_first_operand_real = first_operand_real <<< 14;
+	
 
 	//for piplining purposes we need to delay signal first input by two clkc cycles 
-	logic signed[15:0] pipelined_first_real_operand[0:1], pipelined_first_imaginary_operand[0:1];
+	logic signed[31:0] pipelined_first_real_operand[0:1], pipelined_first_imaginary_operand[0:1];
 	always_ff@(posedge clk)begin
 		if(rst)begin
 			pipelined_first_real_operand[0]      <= '0;
@@ -69,14 +67,17 @@ module radix_2_butterfly(
 			pipelined_first_imaginary_operand[0] <= '0;
 			pipelined_first_imaginary_operand[1] <= '0;
 		end else begin
-			pipelined_first_real_operand[0]      <= first_operand_real;
+			if(in_valid)begin
+				//latch new data when the there is a new data available!
+				pipelined_first_real_operand[0]      <= sign_extended_first_operand_real;
+				pipelined_first_imaginary_operand[0] <= sign_extended_first_operand_imaginary;
+			end
 			pipelined_first_real_operand[1]      <= pipelined_first_real_operand[0];
-			pipelined_first_imaginary_operand[0] <= first_operand_imaginary;
 			pipelined_first_imaginary_operand[1] <= pipelined_first_imaginary_operand[0];
 		end
 	end
 
-	//now compute the butter flies!....
+	//now compute the butter flies!....and shift them back to their og places!....
 	always_ff@(posedge clk)begin
 		if(rst)begin
 			first_result_real       <= '0;
@@ -84,11 +85,11 @@ module radix_2_butterfly(
 			second_result_real      <= '0;
 			second_result_imaginary <= '0;
 		end else begin
-			first_result_real <= pipelined_first_real_operand[1] + 16_btemp_real;
-			second_result_real <= pipelined_first_real_operand[1] - 16_btemp_real;
+			first_result_real <= (pipelined_first_real_operand[1] + temp_real) >>> 14;
+			second_result_real <= (pipelined_first_real_operand[1] - temp_real) >>> 14;
 			//imaginary stuff
-			first_result_imaginary <= pipelined_first_imaginary_operand[1] + 16_btemp_ima;
-			second_result_imaginary <= pipelined_first_imaginary_operand[1] - 16_btemp_ima;
+			first_result_imaginary <= (pipelined_first_imaginary_operand[1] + temp_ima) >>> 14;
+			second_result_imaginary <= (pipelined_first_imaginary_operand[1] - temp_ima) >>>14;
 		end
 	end
 endmodule
