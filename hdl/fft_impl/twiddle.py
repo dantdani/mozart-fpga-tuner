@@ -1,20 +1,40 @@
 import numpy as np
+import sys
 
 N = 4096
-k = np.arange(N // 2)
-angle = 2 * np.pi * k / N
+## Twiddle factor generation 2048 points enough for 4096 points FFT
+def twiddle_factor_gen(N):
+    #we shall use Eulers formula to solve this problem
+    # e^(ix) = cos(x) + i*sin(x)
+    # Notes real parts are always cos(theta) and imaginary parts jsin(theta)
+    # create a list of imaginary and real components 
 
-re = np.cos(angle)
-im = -np.sin(angle)
+    real_coff = []
+    ima_coeff = []
 
-def to_q15(x):
-    q = np.round(x * 32768).astype(np.int64)
-    return np.clip(q, -32768, 32767).astype(np.int16)
+    for n in range(N):
+        cos = round(np.cos((2*np.pi*n)/N) * (2**14))
+        sin = round(-1 * np.sin((2*np.pi*n)/N) * (2**14))
+        real_coff.append(np.int16(cos))
+        ima_coeff.append(np.int16(sin))
 
-re_q = to_q15(re)
-im_q = to_q15(im)
+        print(f"added imaginary {ima_coeff[n]} and real {real_coff[n]} numbers")
 
-with open("twiddle.mem", "w") as f:
-    for r, i in zip(re_q, im_q):
-        word = ((int(r) & 0xFFFF) << 16) | (int(i) & 0xFFFF)
-        f.write(f"{word:08x}\n")
+        #now write a function where we have the data both converted to 16 bits each and merged into one thirty two bit data type!!
+        mask1 = 0xffff0000
+        mask2 = 0x0000ffff
+    with open("twiddle.mem", "w", encoding="utf-8") as outfile:
+        for n in range(2048):
+            real = ((real_coff[n] << 16) & mask1)
+            ima = ((ima_coeff[n])& mask2)
+            write = hex(ima | real)
+            outfile.write(f"{write}\n")
+    
+
+    
+def main():
+    twiddle_factor_gen(N)
+
+if __name__ == "__main__":
+    main()
+    
