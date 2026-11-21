@@ -2,26 +2,24 @@
      -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:233  in gpi_load_users                  Running entry func 'initialize' from loaded library '/home/dandi/6205_python/lib/python3.12/site-packages/cocotb/simulator.cpython-312-x86_64-linux-gnu.so'
      -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:114  in initialize                      Using Python 3.12.12 interpreter at /home/dandi/6205_python/bin/python3
      -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
-     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1795217933
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1795222479
      0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from /home/dandi/6205_python/lib/python3.12/site-packages/cocotb
      0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 12.0 (stable)
      0.00ns INFO     cocotb.regression                  Running tests
      0.00ns INFO     cocotb.regression                  running test_radix_2.test_radix_2 (1/1)
-                                                            Let's test the Radix_2 module!
-    90.00ns INFO     cocotb.radix_2_butterfly           statrting test
-   100.00ns INFO     cocotb.radix_2_butterfly           fisyt cycle in_valid is 0
-   100.00ns INFO     cocotb.radix_2_butterfly           First cycle the piplined data are 00000000000000000000000000000000 and 00000000000000000000000000000000
-   100.00ns INFO     cocotb.radix_2_butterfly           temp_real_firsy is XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX and temp_imaginary_first is XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-   100.00ns INFO     cocotb.radix_2_butterfly           temp_real_second is XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX and temp_imaginary_second is XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-   110.00ns INFO     cocotb.radix_2_butterfly           Second cycle the piplined data are 00000000000000000000000000000000 and 00000000000000000000000000000000
-   110.00ns INFO     cocotb.radix_2_butterfly           in_valid on second cycle is 0
-   120.00ns INFO     cocotb.radix_2_butterfly           Ouputs are XXXXXXXXXXXXXXXX and XXXXXXXXXXXXXXXX and XXXXXXXXXXXXXXXX and XXXXXXXXXXXXXXXX
-   120.00ns INFO     cocotb.radix_2_butterfly           out_valid is 0
+                                                            Test one transaction through the three-stage Radix-2 pipeline.
+   100.00ns INFO     cocotb.radix_2_butterfly           Stage 1 valid: 1
+   100.00ns INFO     cocotb.radix_2_butterfly           Stage 1 operands: 00000100100011010000000000000000 and 00010101100111100000000000000000
+   100.00ns INFO     cocotb.radix_2_butterfly           temp_first: 11111001001111111100001001111100, 11110010011111111000010011111000; temp_second: 11111011100101110111101111100000, 11111101110010111011110111110000
+   110.00ns INFO     cocotb.radix_2_butterfly           Stage 2 valid: 1
+   110.00ns INFO     cocotb.radix_2_butterfly           Stage 2 operands: 00000100100011010000000000000000 and 00010101100111100000000000000000
+   120.00ns INFO     cocotb.radix_2_butterfly           Outputs: 0000010001101010, 0000101111010010, 0000110111001001, 0100101010100101
+   120.00ns INFO     cocotb.radix_2_butterfly           out_valid: 1
    120.00ns INFO     cocotb.regression                  test_radix_2.test_radix_2 passed
    120.00ns INFO     cocotb.regression                  **************************************************************************************
                                                         ** TEST                          STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
                                                         **************************************************************************************
-                                                        ** test_radix_2.test_radix_2      PASS         120.00           0.00      56564.93  **
+                                                        ** test_radix_2.test_radix_2      PASS         120.00           0.00      44587.89  **
                                                         **************************************************************************************
-                                                        ** TESTS=1 PASS=1 FAIL=0 SKIP=0                120.00           0.00      45719.16  **
+                                                        ** TESTS=1 PASS=1 FAIL=0 SKIP=0                120.00           0.00      36973.98  **
                                                         **************************************************************************************

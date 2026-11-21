@@ -1,6 +1,6 @@
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles
+from cocotb.triggers import ClockCycles, FallingEdge, ReadOnly, RisingEdge
 import os
 from pathlib import Path
 from cocotb_tools.runner import get_runner
@@ -8,53 +8,90 @@ from cocotb_tools.runner import get_runner
 
 @cocotb.test()
 async def test_radix_2(dut):
-    """Let's test the Radix_2 module!"""
-    # Create a clock on port clk with a period of 10 ns
+    """Test one transaction through the three-stage Radix-2 pipeline."""
     cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
 
-    # Hold reset
+    # Initialize every input before reset and while reset is asserted.
     dut.rst.value = 1
-    # Wait for 5 clock cycles
-    await ClockCycles(dut.clk, 5)
-    # Release reset
-    dut.rst.value = 0
-    # wait for 5 more clock cycles
-    await ClockCycles(dut.clk, 5)
+    dut.in_valid.value = 0
+    dut.first_operand_real.value = 0
+    dut.first_operand_imaginary.value = 0
+    dut.second_operand_real.value = 0
+    dut.second_operand_imaginary.value = 0
+    dut.twiddle_factor_real.value = 0
+    dut.twiddle_factor_imaginary.value = 0
 
-    # log data 
-    dut._log.info("statrting test")
-    # set the inputs TO KNOW VALUES 16 BITS AND check the intermediary values over the next 3 clkc ccycles
+    for _ in range(5):
+        await RisingEdge(dut.clk)
+        await ReadOnly()
+
+    # Deassert at a falling edge, when inputs can be changed safely.
+    await FallingEdge(dut.clk)
+    dut.rst.value = 0
+
+    for _ in range(5):
+        await RisingEdge(dut.clk)
+        await ReadOnly()
+
+    # Drive the transaction on a falling edge, before the sampling rising edge.
+    await FallingEdge(dut.clk)
     dut.in_valid.value = 1
     dut.first_operand_real.value = 0x1234
     dut.first_operand_imaginary.value = 0x5678
     dut.second_operand_real.value = -25924
     dut.second_operand_imaginary.value = -8464
-
-    #choose twiddle factor
     dut.twiddle_factor_real.value = 0x1111
     dut.twiddle_factor_imaginary.value = 0x2222
 
-    #wait for 1 clk cycle to let the inputs propagate
-    await ClockCycles(dut.clk, 1)
+    # Rising edge 1: stage 0 and products settle.
+    await RisingEdge(dut.clk)
+    await ReadOnly()
+
+    dut._log.info(f"Stage 1 valid: {dut.pipelined_valid[0].value}")
+    dut._log.info(
+        f"Stage 1 operands: {dut.pipelined_first_real_operand[0].value} "
+        f"and {dut.pipelined_first_imaginary_operand[0].value}"
+    )
+    dut._log.info(
+        f"temp_first: {dut.temp_real_first.value}, {dut.temp_ima_first.value}; "
+        f"temp_second: {dut.temp_real_second.value}, {dut.temp_ima_second.value}"
+    )
+
+    assert int(dut.pipelined_valid[0].value) == 1
+    assert int(dut.pipelined_valid[1].value) == 0
+    assert int(dut.out_valid.value) == 0
+
+    # Change valid on a falling edge so it cannot race the next rising edge.
+    await FallingEdge(dut.clk)
     dut.in_valid.value = 0
-    dut._log.info(f"fisyt cycle in_valid is {dut.pipelined_valid[0].value}")
-    dut._log.info(f"First cycle the piplined data are {dut.pipelined_first_real_operand[0].value} and {dut.pipelined_first_imaginary_operand[0].value}")
-    dut._log.info(f"temp_real_firsy is {dut.temp_real_first.value} and temp_imaginary_first is {dut.temp_ima_first.value}")
-    dut._log.info(f"temp_real_second is {dut.temp_real_second.value} and temp_imaginary_second is {dut.temp_ima_second.value}")
 
-    #wait one clock cycle to let the data propagate to the next stage
-    await ClockCycles(dut.clk, 1)
+    # Rising edge 2: stage 1 settles.
+    await RisingEdge(dut.clk)
+    await ReadOnly()
 
-    dut._log.info(f"Second cycle the piplined data are {dut.pipelined_first_real_operand[1].value} and {dut.pipelined_first_imaginary_operand[1].value}")
-    dut._log.info(f"in_valid on second cycle is {dut.pipelined_valid[1].value}")
+    dut._log.info(f"Stage 2 valid: {dut.pipelined_valid[1].value}")
+    dut._log.info(
+        f"Stage 2 operands: {dut.pipelined_first_real_operand[1].value} "
+        f"and {dut.pipelined_first_imaginary_operand[1].value}"
+    )
 
-    #finally wait for 1 more clock cycle to let the data propagate to the output stage
-    await ClockCycles(dut.clk, 1)
+    assert int(dut.pipelined_valid[0].value) == 0
+    assert int(dut.pipelined_valid[1].value) == 1
+    assert int(dut.out_valid.value) == 0
 
-    dut._log.info(f"Ouputs are {dut.first_result_real.value} and {dut.first_result_imaginary.value} and {dut.second_result_real.value} and {dut.second_result_imaginary.value}")
-    dut._log.info(f"out_valid is {dut.out_valid.value}")
+    # Rising edge 3: output stage settles.
+    await RisingEdge(dut.clk)
+    await ReadOnly()
 
-    #check
+    dut._log.info(
+        f"Outputs: {dut.first_result_real.value}, {dut.first_result_imaginary.value}, "
+        f"{dut.second_result_real.value}, {dut.second_result_imaginary.value}"
+    )
+    dut._log.info(f"out_valid: {dut.out_valid.value}")
+
+    assert int(dut.pipelined_valid[0].value) == 0
+    assert int(dut.pipelined_valid[1].value) == 0
+    assert int(dut.out_valid.value) == 1
 
 
 

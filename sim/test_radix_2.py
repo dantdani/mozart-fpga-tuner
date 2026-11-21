@@ -1,23 +1,22 @@
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import Timer, ClockCycles
+from cocotb.triggers import ClockCycles
 import os
-import sys
 from pathlib import Path
 from cocotb_tools.runner import get_runner
 
 
 @cocotb.test()
 async def test_radix_2(dut):
-    """ Let's test the Radix_2 module!  """
+    """Let's test the Radix_2 module!"""
     # Create a clock on port clk with a period of 10 ns
-    cocotb.start_soon(Clock(dut.clk, 10, units="ns").start()) 
+    cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
 
-    #hold reset 
+    # Hold reset
     dut.rst.value = 1
-    # wait for 5 clock cycles
-    await ClockCycles(dut.clk, 5) 
-    #releae reset
+    # Wait for 5 clock cycles
+    await ClockCycles(dut.clk, 5)
+    # Release reset
     dut.rst.value = 0
     # wait for 5 more clock cycles
     await ClockCycles(dut.clk, 5)
@@ -28,8 +27,8 @@ async def test_radix_2(dut):
     dut.in_valid.value = 1
     dut.first_operand_real.value = 0x1234
     dut.first_operand_imaginary.value = 0x5678
-    dut.second_operand_real.value = 0x9ABC
-    dut.second_operand_imaginary.value = 0xDEF0
+    dut.second_operand_real.value = -25924
+    dut.second_operand_imaginary.value = -8464
 
     #choose twiddle factor
     dut.twiddle_factor_real.value = 0x1111
@@ -39,14 +38,14 @@ async def test_radix_2(dut):
     await ClockCycles(dut.clk, 1)
     dut.in_valid.value = 0
     dut._log.info(f"fisyt cycle in_valid is {dut.pipelined_valid[0].value}")
-    dut._log.info(f"First cycle the piplined data are {dut.pipelined_first_operand_real[0].value} and {dut.pipelined_first_operand_imaginary[0].value}")
-    dut._log.info(f"temp_real_firsy is {dut.temp_real_first.value} and temp_imaginary_first is {dut.temp_imaginary_first.value}")
-    dut._log.info(f"temp_real_second is {dut.temp_real_second.value} and temp_imaginary_second is {dut.temp_imaginary_second.value}")
+    dut._log.info(f"First cycle the piplined data are {dut.pipelined_first_real_operand[0].value} and {dut.pipelined_first_imaginary_operand[0].value}")
+    dut._log.info(f"temp_real_firsy is {dut.temp_real_first.value} and temp_imaginary_first is {dut.temp_ima_first.value}")
+    dut._log.info(f"temp_real_second is {dut.temp_real_second.value} and temp_imaginary_second is {dut.temp_ima_second.value}")
 
     #wait one clock cycle to let the data propagate to the next stage
     await ClockCycles(dut.clk, 1)
 
-    dut._log.info(f"Second cycle the piplined data are {dut.pipelined_first_operand_real[1].value} and {dut.pipelined_first_operand_imaginary[1].value}")
+    dut._log.info(f"Second cycle the piplined data are {dut.pipelined_first_real_operand[1].value} and {dut.pipelined_first_imaginary_operand[1].value}")
     dut._log.info(f"in_valid on second cycle is {dut.pipelined_valid[1].value}")
 
     #finally wait for 1 more clock cycle to let the data propagate to the output stage
@@ -76,7 +75,7 @@ def radix_2_runner():
     # proj_path is 'sim'. 
     # .parent goes up to 'lab03'. 
     # / "hdl" goes down into the hdl folder!
-    sources = [proj_path.parent / "../" / "hdl" / "fft_impl" / "radix_2_butterfly.sv"]
+    sources = [proj_path.parent / "fft_impl" / "radix_2_butterfly.sv"]
     # 2. The exact name of your Verilog module
     hdl_toplevel = "radix_2_butterfly" 
 
