@@ -1,10 +1,10 @@
 module fft_working_bram(
 	input wire clk,
-	input wire [10:0] port_a_addr,
+	input wire [11:0] port_a_addr,
 	input wire [31:0] port_a_write_data,
 	input wire port_a_read_en,
 	input wire port_a_write_en,
-	input wire [10:0] port_b_addr,
+	input wire [11:0] port_b_addr,
 	input wire [31:0] port_b_write_data,
 	input wire port_b_read_en,
 	input wire port_b_write_en,
@@ -20,7 +20,7 @@ module fft_working_bram(
 	  //  Xilinx True Dual Port RAM, Read First, Dual Clock
   xilinx_true_dual_port_read_first_2_clock_ram #(
     .RAM_WIDTH(32),                       			// Specify RAM data width
-    .RAM_DEPTH(2048),                     			// Specify RAM depth (number of entries)
+    .RAM_DEPTH(4096),                     			// Specify RAM depth (number of entries)
     .RAM_PERFORMANCE("HIGH_PERFORMANCE"), 			// Select "HIGH_PERFORMANCE" or "LOW_LATENCY"
     .INIT_FILE("")                       			// Specify name/location of RAM initialization file if using one (leave blank if not)
   ) fft_working_bram (								// Name of the 
@@ -32,12 +32,12 @@ module fft_working_bram(
     .clkb(clk),     								// Port B clock
     .wea(port_a_write_en),    	   					// Port A write enable
     .web(port_b_write_en),    	   					// Port B write enable
-    .ena(port_a_read_en | port_a_write_en),      	// Port A RAM Enable, for additional power savings, disable port when not in use
-    .enb(port_b_read_en | port_b_write_en),      	// Port B RAM Enable, for additional power savings, disable port when not in use
+    .ena(1'b1),      								// Port A RAM Enable, for additional power savings, disable port when not in use
+    .enb(1'b1),      								// Port B RAM Enable, for additional power savings, disable port when not in use
     .rsta(1'b0),    							 	// Port A output reset (does not affect memory contents)
     .rstb(1'b0),    								// Port B output reset (does not affect memory contents)
-    .regcea(port_a_read_en), 						// Port A output register enable
-    .regceb(port_b_read_en), 						// Port B output register enable
+    .regcea(1'b1), 									// Port A output register enable
+    .regceb(1'b1), 									// Port B output register enable
     .douta(port_a_read_data),  						// Port A RAM output data, width determined from RAM_WIDTH
     .doutb(port_b_read_data)   						// Port B RAM output data, width determined from RAM_WIDTH
   );
