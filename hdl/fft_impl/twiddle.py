@@ -25,8 +25,8 @@ def twiddle_factor_gen(N):
         mask2 = 0x0000ffff
     with open("twiddle.mem", "w", encoding="utf-8") as outfile:
         for n in range(2048):
-            real = ((real_coff[n] << 16) & mask1)
-            ima = ((ima_coeff[n])& mask2)
+            real = ((int(real_coff[n]) << 16) & mask1)
+            ima = ((int(ima_coeff[n]))& mask2)
             write = format((ima | real), "08x")
             outfile.write(f"{write}\n")
     

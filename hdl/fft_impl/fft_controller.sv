@@ -24,4 +24,56 @@ module fft_controller(
 	//  kick the butterfly, write results back, advance
 	//  raise done when the last stage finishes
 
+
+	//posible fsm track subject to change if needed!
+	typedef enum data_type { 
+		IDLE,
+		READ_BRAMS,
+		WAIT_FOR_BRAMS,
+		BUTTERFLY,
+		WRITE_BACK,
+		ADVANCE
+	 } states;
+
+	 states state;
+
+	 always_ff @(posedge clk)begin : fft_controller_fsm
+	 	if(rst)begin
+			state <= IDLE;
+		end else begin
+			case(state)
+				IDLE: begin
+					//SOME LOGIC
+					end
+				READ_BRAMS: begin
+					//SOME LOGIC
+					end
+				WAIT_FOR_BRAMS: begin
+					//TWO LATENCY READ
+					end
+				BUTTERFLY: begin
+					//WAIT FOR THE RADIX_2_BUTTERFLY MODULE/MODULES(IF IN PARALLEL)
+					end
+				WRITE_BACK: begin
+					//OVERWRITE THE BRAMS DATA/UPDATE THE DATA FOR NEXT STATGE
+					end
+				ADVANCE: begin
+					//GO TO THE NEXT STAGE 
+					end
+			endcase
+		end
+	 end
+
+//STAGE COUNTER TO KEEP TRACK OF STAGES AND PROPER ADDRESSING!
+
+logic[3:0] stage_counter;
+
+always_ff@(posedge clk)begin
+	if(rst)begin
+		stage_counter <= '0;
+	end else begin
+		//SOME STAGE COUNTING LOGIC HERE 
+	end
+end
+
 endmodule
