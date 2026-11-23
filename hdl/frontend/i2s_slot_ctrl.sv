@@ -1,8 +1,8 @@
 `default_nettype none
 
 module i2s_slot_ctrl #(
-    parameter int CLK_FREQ_HZ    = 100_000_000,
-    parameter int SAMPLE_RATE_HZ = 48_000,
+    parameter int CLK_FREQ_HZ    = 100_000_000, // 1 GHz
+    parameter int SAMPLE_RATE_HZ = 48_000, // 48 KHz
     parameter bit MIC_CHANNEL    = 1'b0
 )(
     input  wire logic clk,
@@ -12,14 +12,10 @@ module i2s_slot_ctrl #(
     output      logic ws,
     output      logic capture_en
 );
-
+    // param setups
     localparam int BITS_PER_SLOT  = 32;
     localparam int BCLK_FREQ_HZ   = SAMPLE_RATE_HZ * 64;
     localparam int EDGE_FREQ_HZ   = 2 * BCLK_FREQ_HZ;
-
-    // ============================================================
-    // FSM States
-    // ============================================================
 
     typedef enum logic [1:0] {
         ST_SYNC,
@@ -27,12 +23,7 @@ module i2s_slot_ctrl #(
         ST_RECEIVE,
         ST_PADDING
     } state_t;
-
     state_t state;
-
-    // ============================================================
-    // Internal Signals
-    // ============================================================
 
     logic [31:0] phase_acc;
     logic edge_tick;
@@ -41,10 +32,6 @@ module i2s_slot_ctrl #(
     logic [5:0] sync_count;
     logic [4:0] rx_bit_count;
     logic [2:0] pad_count;
-
-    // ============================================================
-    // Fractional SCK Generation
-    // ============================================================
 
     assign edge_tick =
         (phase_acc >= CLK_FREQ_HZ - EDGE_FREQ_HZ);
@@ -68,21 +55,9 @@ module i2s_slot_ctrl #(
         end
     end
 
-    // ============================================================
-    // Capture Enable
-    // ============================================================
-
     // Capture only during the selected channel's
     // 24 data-bit positions.
-
-    assign capture_en =
-        sck_fall_ce &&
-        (state == ST_RECEIVE) &&
-        (ws == MIC_CHANNEL);
-
-    // ============================================================
-    // I2S FSM
-    // ============================================================
+    assign capture_en = sck_fall_ce && (state == ST_RECEIVE) && (ws == MIC_CHANNEL);
 
     always_ff @(posedge clk) begin
         if (!rst_n) begin
@@ -96,13 +71,8 @@ module i2s_slot_ctrl #(
 
             case (state)
 
-                // --------------------------------------------
-                // Initial frame synchronization
-                // --------------------------------------------
-
                 ST_SYNC: begin
                     // Ignore one complete 64-bit frame.
-
                     if (sync_count == 6'd31)
                         ws <= 1'b1;
 
@@ -115,18 +85,10 @@ module i2s_slot_ctrl #(
                     end
                 end
 
-                // --------------------------------------------
-                // I2S one-bit delay
-                // --------------------------------------------
-
                 ST_DELAY: begin
                     rx_bit_count <= 5'd0;
                     state        <= ST_RECEIVE;
                 end
-
-                // --------------------------------------------
-                // Receive 24 serial bit positions
-                // --------------------------------------------
 
                 ST_RECEIVE: begin
                     if (rx_bit_count == 5'd23) begin
@@ -137,10 +99,6 @@ module i2s_slot_ctrl #(
                         rx_bit_count <= rx_bit_count + 1'b1;
                     end
                 end
-
-                // --------------------------------------------
-                // Remaining 7 bit positions
-                // --------------------------------------------
 
                 ST_PADDING: begin
                     if (pad_count == 3'd6) begin
