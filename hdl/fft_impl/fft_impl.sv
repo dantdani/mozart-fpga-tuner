@@ -20,9 +20,12 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 	input wire read_en
 );
 	localparam int NUM_STAGES = $clog2(FFT_POINTS);
-	logic [11:0] addr_a;
-  	logic [11:0] addr_b;
-	logic [10:0]  twiddle_addr;
+	logic [NUM_STAGES:0] addr_a;
+  	logic [NUM_STAGES:0] addr_b;
+	logic [NUM_STAGES:0]  twiddle_addr;
+	logic [NUM_STAGES:0]  window_add_a;
+	logic [NUM_STAGES:0]  window_add_b;
+
 	logic butterfly_done, butterfly_start;
 	logic read_en, write_en;
 	logic [31:0] first_operand;
@@ -74,7 +77,7 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 	);
 
 
-    // FFT Working BRAM
+    // WAITING FOR FIRA TO MULTIPLEX BETWEEN THE TWO ADDRESES FOR WINDOW STAGE AND DIT FFT STAGE
     fft_working_bram our_bram (
         .clk(clk),
         .port_a_addr(addr_a),
@@ -96,6 +99,8 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 		.twiddle_factor_imaginary(twiddle_factor[15:0])
 );
 
+
+	//SOME COUNTER LOGIC NEEDED TO WRITE ALL THE WINDOWED DATA TO MEMORY!
 
 	windowing WINDOWING (
 		.clk(clk),
