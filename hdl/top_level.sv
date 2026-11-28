@@ -71,8 +71,48 @@ module top_level (
     .coeff_addr_a(coeff_addr_a),
     .coeff_addr_b(coeff_addr_b)
   );
+
+  // deal with fft_working_bram
+  // now we directly write window values into the fft_working_bram
+  // previously, we had a separate windowing_bram
+
+  logic [11:0] fft_working_bram_write_addr_a;
+  logic [11:0] fft_working_bram_write_addr_b;
+
+  // here we write the next sample to addr_b which corresponds to port b of the fft_working_bram
+  assign fft_working_bram_write_addr_b = fft_working_bram_write_addr_a + 1;
+  always_ff @(posedge clk_100mhz)begin
+    if (sys_rst || frame_start)begin
+      fft_working_bram_write_addr_a <= 0;
+    end
+    else if (windowed_valid) begin
+      // shift addr_a by 2
+      fft_working_bram_write_addr_a <= fft_working_bram_write_addr_a + 2;
+    end
+  end
   
-  
+  // fft working bram
+  // we store hann coeffcient window values into the fft working bram
+  // goal: 2 windowed samples per clk cycle?
+  // a sample: {16-bit real val, 16-bit imaginary set to 0}
+
+  fft_working_bram fft_bram (
+    .clk(clk_100mhz),
+
+    // two ports: each has the windowed sample: 2 per clk cycle
+    .port_a_addr(fft_working_bram_write_addr_a),
+    .port_a_write_data({windowed_a, 16'b0}),
+    .port_a_read_en(1'b0),
+    .port_a_write_en(windowed_valid),
+    .port_a_read_data(),
+    
+    .port_b_addr(fft_working_bram_write_addr_b),
+    .port_b_write_data({windowed_b, 16'b0}),
+    .port_b_read_en(1'b0),
+    .port_b_write_en(windowed_valid),
+    .port_b_read_data()
+    
+  );
 endmodule
 
 `default_nettype wire
