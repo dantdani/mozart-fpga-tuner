@@ -12,7 +12,7 @@ module fft_working_bram(
 	output logic [31:0] port_b_read_data
 
 	);
-	//our most dynamic meoery and busiest!
+	//our most dynamic memory and busiest!
 	//true dual port BRAM holding the in-place fft data
 	//each 32 bit word is {real[15:0], imaginary[15:0]}
 
@@ -32,8 +32,8 @@ module fft_working_bram(
     .clkb(clk),     								// Port B clock
     .wea(port_a_write_en),    	   						// Port A write enable
     .web(port_b_write_en),    	   						// Port B write enable
-    .ena(1'b1),      								// Port A RAM Enable, for additional power savings, disable port when not in use
-    .enb(1'b1),      								// Port B RAM Enable, for additional power savings, disable port when not in use
+    .ena(port_a_read_en | port_a_write_en),      								// Port A RAM Enable, for additional power savings, disable port when not in use
+    .enb(port_b_read_en | port_b_write_en),      								// Port B RAM Enable, for additional power savings, disable port when not in use
     .rsta(1'b0),    							 	// Port A output reset (does not affect memory contents)
     .rstb(1'b0),    								// Port B output reset (does not affect memory contents)
     .regcea(1'b1), 								// Port A output register enable
