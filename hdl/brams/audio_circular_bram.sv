@@ -12,10 +12,13 @@ module audio_circular_bram #(
     input wire sample_valid,
 
     input wire rd_en,
-    input wire [ADDR_WIDTH-1:0] rd_addr,
+    input wire [ADDR_WIDTH-1:0] rd_addr_a,
+    input wire [ADDR_WIDTH-1:0] rd_addr_b,
 
-    output wire signed [SAMPLE_WIDTH-1:0] rd_data,
+    output wire signed [SAMPLE_WIDTH-1:0] rd_data_a,
+    output wire signed [SAMPLE_WIDTH-1:0] rd_data_b,
     output logic rd_valid,
+    output wire rd_ready,
 
     output logic [ADDR_WIDTH-1:0] wr_ptr,
     output logic buffer_full
@@ -25,7 +28,26 @@ module audio_circular_bram #(
     // Port A: continuous audio writes.
     // Port B: FFT reads.
     logic [ADDR_WIDTH:0] sample_count;
-    wire [SAMPLE_WIDTH-1:0] unused_data;
+    
+    // wire [SAMPLE_WIDTH-1:0] unused_data;
+
+    // port A write now is only reading
+    // to allow to vals being sent out in a cycle we use it to both read and write
+    // but it cannot do both at the same time
+    // if we have a mic sample, we read it (i.e., prioritize writes)
+    // else, we use port A to read with port B
+    // goal: process two samples per clock cycle VS. one
+
+    // reason: mic produces a sample every 20.83 microseconds but our fpga runs 
+    // ... at 100MHz -> port A just chills most of the time if it only writes
+
+    // we can use port A for reading when we there are no mic samples needed to be written
+    // and we are not in reset
+    assign rd_ready = !sample_valid && rst_n;
+
+    // signal port A is read to read
+    wire do_read;
+    assign do_read = rd_en && rd_ready;
 
     xilinx_true_dual_port_read_first_2_clock_ram #(
         .RAM_WIDTH(SAMPLE_WIDTH),
@@ -33,23 +55,23 @@ module audio_circular_bram #(
         .RAM_PERFORMANCE("LOW_LATENCY"),
         .INIT_FILE("")
     ) audio_bram (
-        .addra(wr_ptr),
+        .addra(sample_valid ? wr_ptr : rd_addr_a),
         .dina(sample_in),
         .clka(clk),
         .wea(sample_valid && rst_n),
-        .ena(sample_valid && rst_n),
+        .ena((sample_valid && rst_n) || do_read),
         .rsta(1'b0),
         .regcea(1'b1),
-        .douta(unused_data),
+        .douta(rd_data_a),
 
-        .addrb(rd_addr),
+        .addrb(rd_addr_b),
         .dinb({SAMPLE_WIDTH{1'b0}}),
         .clkb(clk),
         .web(1'b0),
-        .enb(rd_en && rst_n),
+        .enb(do_read),
         .rstb(1'b0),
         .regceb(1'b1),
-        .doutb(rd_data)
+        .doutb(rd_data_b)
     );
 
     // Circular write pointer and buffer status
@@ -82,7 +104,7 @@ module audio_circular_bram #(
         if (!rst_n)
             rd_valid <= 1'b0;
         else
-            rd_valid <= rd_en;
+            rd_valid <= do_read;
     end
 endmodule
 
