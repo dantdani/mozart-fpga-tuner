@@ -20,20 +20,26 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 	input wire read_en
 );
 	localparam int NUM_STAGES = $clog2(FFT_POINTS);
-	logic [NUM_STAGES:0] addr_a;
-  	logic [NUM_STAGES:0] addr_b;
-	logic [NUM_STAGES:0]  twiddle_addr;
-	logic [NUM_STAGES:0]  window_add_a;
-	logic [NUM_STAGES:0]  window_add_b;
+	logic [NUM_STAGES - 1:0] addr_a;
+  	logic [NUM_STAGES - 1:0] addr_b;
+	// twiddle bram stores 2048 entries -> needs only 11 bits
+	logic [NUM_STAGES - 2:0]  twiddle_addr;
 
 	logic butterfly_done, butterfly_start;
-	logic read_en, write_en;
+	logic fft_read_en, fft_write_en;
 	logic [31:0] first_operand;
 	logic [31:0] second_operand;
 	logic [31:0] twiddle_factor;
 	logic [31:0] first_operand_result;
 	logic [31:0] second_operand_result;
 
+	// signals for windowing
+	logic signed [15:0] window_out_a, window_out_b;
+	logic window_out_valid;	
+	logic [11:0] coeff_addr_a, coeff_addr_b; // hann coeff addresses 
+
+	// mux to choose between windowing writing samples and fft controller reads/writes butterfly results
+	logic is_windowing;
 
     // FFT Controller
     fft_controller #(.FFT_POINTS(FFT_POINTS)) Controller (
@@ -41,8 +47,8 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
         .rst(rst),
         .start(start),
         .butterfly_done(butterfly_done),
-        .read_en(read_en),
-        .write_en(write_en),
+        .read_en(fft_read_en),
+        .write_en(fft_write_en),
         .busy(busy),
         .done(done),
         .addr_a(addr_a),
@@ -80,14 +86,20 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
     // WAITING FOR FIRA TO MULTIPLEX BETWEEN THE TWO ADDRESES FOR WINDOW STAGE AND DIT FFT STAGE
     fft_working_bram our_bram (
         .clk(clk),
-        .port_a_addr(addr_a),
-        .port_a_write_data(first_operand_result),
-        .port_a_read_en(read_en),
-        .port_a_write_en(write_en),
-        .port_b_addr(addr_b),
-        .port_b_write_data(second_operand_result),
-        .port_b_read_en(read_en),
-        .port_b_write_en(write_en),
+
+        .port_a_addr(is_windowing ? window_add_a : addr_a),
+        .port_a_write_data(is_windowing ? {window_out_a, 16'b0} : first_operand_result),
+        .port_a_read_en(!is_windowing && fft_read_en), // read happens only during fft computation
+
+		// can alternate between windowed samples and fft butterfly results
+        .port_a_write_en(is_windowing ? window_out_valid : fft_write_en), // 
+
+        .port_b_addr(is_windowing ? window_add_b : addr_b),
+        .port_b_write_data(is_windowing ? {window_out_b, 16'b0} : second_operand_result),
+        .port_b_read_en(!is_windowing && fft_read_en), // read happens only during fft computation
+
+		// can alternate between windowed samples and fft butterfly results
+        .port_b_write_en(is_windowing ? window_out_valid : fft_write_en),
         .port_a_read_data(first_operand),
         .port_b_read_data(second_operand)
     );
@@ -100,7 +112,38 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 );
 
 
-	//SOME COUNTER LOGIC NEEDED TO WRITE ALL THE WINDOWED DATA TO MEMORY!
+	// counter logic to write the windowed samples to fft_working_bram
+	logic [NUM_STAGES - 1:0]  window_add_a;
+	logic [NUM_STAGES - 1:0]  window_add_b;
+
+	// port b writes to next addr of port a
+	// we write to address in pairs using the two available ports
+	assign window_add_b = window_add_a + 1;
+
+	always_ff @(posedge clk)begin
+		if (rst || frame_start)begin
+			window_add_a <= 0;
+		end
+		else if (is_windowing && window_out_valid)begin
+			window_add_a <= window_add_a + 2;	
+		end
+	end
+
+	// controller to decide fft_working_bram usage between windoiwng and fft
+	always_ff @(posedge clk)begin
+		if (rst)begin
+			is_windowing <= 0;
+		end
+		else if (frame_start)begin
+			is_windowing <= 1;
+		end
+		else if (is_windowing && window_out_valid && window_add_a == FFT_POINTS - 2)begin
+			// we are done with windowing writes for the current samples
+			// so we give the bram to the fft controller
+			is_windowing <= 0;
+		end
+
+	end
 
 	windowing WINDOWING (
 		.clk(clk),
@@ -112,11 +155,12 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 		.frame_start(frame_start),
 		.sample_valid(sample_valid),
 		.coeff_valid(coeff_valid),
-		.read_en(read_en_window),
+		.read_en(read_en),
 		.sample_out_a(window_out_a),
 		.sample_out_b(window_out_b),
 		.out_valid(window_out_valid),
 		.coeff_addr_a(coeff_addr_a),
 		.coeff_addr_b(coeff_addr_b)
 	);
+
 endmodule
