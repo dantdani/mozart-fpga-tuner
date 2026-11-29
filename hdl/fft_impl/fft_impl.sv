@@ -41,11 +41,31 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 	// mux to choose between windowing writing samples and fft controller reads/writes butterfly results
 	logic is_windowing;
 
+	// signals that all 4096 windowed samples are stored
+	logic frame_ready
+
+	// counter logic to write the windowed samples to fft_working_bram
+	logic [NUM_STAGES - 1:0]  window_add_a;
+	logic [NUM_STAGES - 1:0]  window_add_b;
+
+	logic fft_start;
+
+	// all windowed samples are stored and we are not currently doing fft computation -> fft_controller is not busy
+	assign fft_start = start && frame_ready && !busy;
+
+
+	// we dont want to interrupt an ongoing fft computation due to the arrival of a new audio frame
+	// frame_start -> indicates a request to start processing a new audio frame
+	// start_frame -> the approved req; fpga is ready to accept the new frame
+	logic start_frame;
+	assign start_frame = frame_start && !busy && !is_windowing && !frame_ready;
+
+
     // FFT Controller
     fft_controller #(.FFT_POINTS(FFT_POINTS)) Controller (
         .clk(clk),
         .rst(rst),
-        .start(start),
+        .start(fft_start),
         .butterfly_done(butterfly_done),
         .read_en(fft_read_en),
         .write_en(fft_write_en),
@@ -111,17 +131,12 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 		.twiddle_factor_imaginary(twiddle_factor[15:0])
 );
 
-
-	// counter logic to write the windowed samples to fft_working_bram
-	logic [NUM_STAGES - 1:0]  window_add_a;
-	logic [NUM_STAGES - 1:0]  window_add_b;
-
 	// port b writes to next addr of port a
 	// we write to address in pairs using the two available ports
 	assign window_add_b = window_add_a + 1;
 
 	always_ff @(posedge clk)begin
-		if (rst || frame_start)begin
+		if (rst || start_frame)begin
 			window_add_a <= 0;
 		end
 		else if (is_windowing && window_out_valid)begin
@@ -130,19 +145,27 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 	end
 
 	// controller to decide fft_working_bram usage between windoiwng and fft
+	// is_windowing -> currently writing windowed samples
+	// frame_ready -> done writing all 4096 samples? 
 	always_ff @(posedge clk)begin
 		if (rst)begin
 			is_windowing <= 0;
+			frame_ready <= 0;
 		end
-		else if (frame_start)begin
+		else if (start_frame)begin
 			is_windowing <= 1;
+			frame_ready <= 0;
 		end
 		else if (is_windowing && window_out_valid && window_add_a == FFT_POINTS - 2)begin
 			// we are done with windowing writes for the current samples
 			// so we give the bram to the fft controller
 			is_windowing <= 0;
+			frame_ready <= 1;
 		end
-
+		else if (fft_start)begin
+			// here fft has started processing the stored windowed samples
+			frame_ready <= 0;
+		end
 	end
 
 	windowing WINDOWING (
@@ -152,7 +175,7 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 		.sample_in_b(sample_in_b),
 		.coeff_in_a(coeff_in_a),
 		.coeff_in_b(coeff_in_b),
-		.frame_start(frame_start),
+		.frame_start(start_frame),
 		.sample_valid(sample_valid),
 		.coeff_valid(coeff_valid),
 		.read_en(read_en),
