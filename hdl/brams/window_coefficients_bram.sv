@@ -14,7 +14,7 @@ module window_coefficients_bram(
 		.RAM_WIDTH(16),
 		.RAM_DEPTH(4096),
 		.RAM_PERFORMANCE("LOW_LATENCY"),
-		.INIT_FILE(`FPATH(hann_coeffs.mem))
+		.INIT_FILE("hdl/fft_impl/hann_coeffs.mem")
 	) hann_bram (
 		.addra(coeff_addr_a),
 		.dina(16'b0),

@@ -2,7 +2,7 @@
 
 module audio_circular_bram #(
     parameter int SAMPLE_WIDTH = 16,
-    parameter int BUFFER_DEPTH = 8192,
+    parameter int BUFFER_DEPTH = 4096,
     parameter int ADDR_WIDTH = $clog2(BUFFER_DEPTH)
 )(
     input wire clk,
@@ -24,7 +24,7 @@ module audio_circular_bram #(
     output logic buffer_full
 );
 
-    // Stores 8192 signed 16-bit PCM audio samples.
+    // Stores 4096 signed 16-bit PCM audio samples.
     // Port A: continuous audio writes.
     // Port B: FFT reads.
     logic [ADDR_WIDTH:0] sample_count;
