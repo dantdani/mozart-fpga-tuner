@@ -1,0 +1,8 @@
+_history/
+.history/
+
+
+obj/
+.Xil/
+*.jou
+*.log
