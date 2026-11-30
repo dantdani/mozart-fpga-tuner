@@ -23,7 +23,7 @@ module fft_working_bram(
     .RAM_DEPTH(4096),                     					// Specify RAM depth (number of entries)
     .RAM_PERFORMANCE("HIGH_PERFORMANCE"), 					// Select "HIGH_PERFORMANCE" or "LOW_LATENCY"
     .INIT_FILE("")                       					// Specify name/location of RAM initialization file if using one (leave blank if not)
-  ) fft_working_bram (								// Name of the 
+  ) fft_working_bram_inst (								// Name of the 
     .addra(port_a_addr),  							// Port A address bus, width determined from RAM_DEPTH
     .addrb(port_b_addr),   							// Port B address bus, width determined from RAM_DEPTH
     .dina(port_a_write_data),     						// Port A RAM input data, width determined from RAM_WIDTH
