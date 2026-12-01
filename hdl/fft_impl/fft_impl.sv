@@ -17,6 +17,12 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 	input wire sample_valid,
 	input wire coeff_valid,
 	input wire read_en
+
+	//SPECTRUM MAGNITUDE STUFF
+	input wire        spectrum_read_en,
+	input wire [11:0] spectrum_read_addr,
+	output logic [31:0] spectrum_power_out,
+	output logic        spectrum_read_valid
 );
 	localparam int NUM_STAGES = $clog2(FFT_POINTS);
 	logic [NUM_STAGES - 1:0] addr_a;
