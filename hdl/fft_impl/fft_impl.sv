@@ -42,7 +42,7 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 	logic is_windowing;
 
 	// signals that all 4096 windowed samples are stored
-	logic frame_ready
+	logic frame_ready;
 
 	// counter logic to write the windowed samples to fft_working_bram
 	logic [NUM_STAGES - 1:0]  window_add_a;
