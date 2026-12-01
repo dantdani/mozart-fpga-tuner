@@ -62,7 +62,11 @@ module fft_controller #(
 
     always_ff @(posedge clk) begin : fft_controller_fsm
         if (rst) begin
-            state         <= IDLE;
+            state           <= IDLE;
+            addr_a          <= '0;
+            addr_b          <= '0;
+            twiddle_addr    <= '0;
+            butterfly_start <= 1'b0;
         end else begin
             case (state)
 
