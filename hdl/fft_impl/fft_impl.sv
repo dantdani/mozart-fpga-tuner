@@ -55,8 +55,15 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 		// bit-reversed write addresses so the DIT stage 1 reads in order
 	logic [NUM_STAGES - 1:0]  window_add_a_rev;
 	logic [NUM_STAGES - 1:0]  window_add_b_rev;
-	assign window_add_a_rev = {<<{window_add_a}};
-	assign window_add_b_rev = {1'b1, window_add_a_rev[NUM_STAGES - 2:0]}; 
+
+	//IVERILOG crash!! bit reverals!!....
+	always_comb begin
+		for (int i = 0; i < NUM_STAGES; i++) begin
+			window_add_a_rev[i] = window_add_a[NUM_STAGES - 1 - i];
+			window_add_b_rev[i] = window_add_b[NUM_STAGES - 1 - i];
+		end
+	end
+	
 	logic fft_start;
 
 	// all windowed samples are stored and we are not currently doing fft computation -> fft_controller is not busy
