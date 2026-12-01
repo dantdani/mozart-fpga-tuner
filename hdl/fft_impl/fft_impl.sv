@@ -16,7 +16,7 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 	input wire frame_start,
 	input wire sample_valid,
 	input wire coeff_valid,
-	input wire read_en
+	input wire read_en,
 
 	//SPECTRUM MAGNITUDE STUFF
 	input wire        spectrum_read_en,
@@ -195,6 +195,19 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 		.coeff_addr_b(coeff_addr_b)
 	);
 
+
+
+
+
+	
+	// ..fft is done cookin so now we gotta pull the results out of the working bram
+	// and hand them to the power block....only bins 0 to 2047 matter since real input mirrors the rest!
+	// is_draining -> set on done, cleared when drain_addr hits 2047 (last read fired)
+	// drain_addr  -> walks 0..2047 one per clk, drives port a addr + read_en while draining
+	// bram takes 2 clks to answer so drain_valid and drain_bin are is_draining/drain_addr delayed by 2
+	// -> when drain_valid is high first_operand IS the result for bin drain_bin..thats the contract!
+	// port a write_en must be 0 while draining and start_frame must wait for !is_draining
+	// or the next frame stomps the bram while we are still reading it!!....
 		/* drain: read results out of fft_working_bram into the spectrum path 
 				The FFT ENGINE OWNS THE WORKIN 
 				BRAMS BOYS SO THIS NIGGA MUST BE HERE*/
