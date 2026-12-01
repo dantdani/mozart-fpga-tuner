@@ -189,4 +189,39 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 		.coeff_addr_b(coeff_addr_b)
 	);
 
+		/* drain: read results out of fft_working_bram into the spectrum path 
+				The FFT ENGINE OWNS THE WORKIN 
+				BRAMS BOYS SO THIS NIGGA MUST BE HERE*/
+	logic        drain_valid;        //port A read data is a result this cycle
+	logic [11:0] drain_bin;          //bin index matching port A read data
+
+	// spectrum_magnitude -> spectrum_bram
+	logic [31:0] power_freq_bin;
+	logic [11:0] power_bin_index;
+	logic        power_valid;
+
+	//SPECTRUM COMPUTATION STUFF
+		spectrum_magnitude POWER (
+		.clk(clk),
+		.rst(rst),
+		.fft_output_real(first_operand[31:16]),
+		.fft_output_imaginary(first_operand[15:0]),
+		.fft_data_valid(drain_valid),
+		.fft_freq_bin_index(drain_bin),
+		.power_freq_bin(power_freq_bin),
+		.corresponding_bin_index(power_bin_index),
+		.out_valid(power_valid)
+	);
+
+	spectrum_bram SPECTRUM (
+		.clk(clk),
+		.rst(rst),
+		.write_en(power_valid),
+		.write_addr(power_bin_index),
+		.power_in(power_freq_bin),
+		.read_en(spectrum_read_en),      // port: from pitch block
+		.read_addr(spectrum_read_addr),  // port: from pitch block
+		.power_out(spectrum_power_out),  // port: to pitch block
+		.read_valid(spectrum_read_valid) // port: to pitch block
+	);
 endmodule
