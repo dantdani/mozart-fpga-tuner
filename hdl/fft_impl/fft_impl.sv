@@ -1,4 +1,3 @@
-
 module fft_impl#(parameter FFT_POINTS = 4096)(
     input  wire        clk,
     input  wire        rst,
@@ -47,7 +46,11 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 	// counter logic to write the windowed samples to fft_working_bram
 	logic [NUM_STAGES - 1:0]  window_add_a;
 	logic [NUM_STAGES - 1:0]  window_add_b;
-
+		// bit-reversed write addresses so the DIT stage 1 reads in order
+	logic [NUM_STAGES - 1:0]  window_add_a_rev;
+	logic [NUM_STAGES - 1:0]  window_add_b_rev;
+	assign window_add_a_rev = {<<{window_add_a}};
+	assign window_add_b_rev = {1'b1, window_add_a_rev[NUM_STAGES - 2:0]}; 
 	logic fft_start;
 
 	// all windowed samples are stored and we are not currently doing fft computation -> fft_controller is not busy
@@ -107,14 +110,14 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
     fft_working_bram our_bram (
         .clk(clk),
 
-        .port_a_addr(is_windowing ? window_add_a : addr_a),
+        .port_a_addr(is_windowing ? window_add_a_rev : addr_a),
         .port_a_write_data(is_windowing ? {window_out_a, 16'b0} : first_operand_result),
         .port_a_read_en(!is_windowing && fft_read_en), // read happens only during fft computation
 
 		// can alternate between windowed samples and fft butterfly results
         .port_a_write_en(is_windowing ? window_out_valid : fft_write_en), // 
 
-        .port_b_addr(is_windowing ? window_add_b : addr_b),
+        .port_b_addr(is_windowing ? window_add_b_rev : addr_b),
         .port_b_write_data(is_windowing ? {window_out_b, 16'b0} : second_operand_result),
         .port_b_read_en(!is_windowing && fft_read_en), // read happens only during fft computation
 
