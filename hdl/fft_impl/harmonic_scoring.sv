@@ -29,6 +29,8 @@ module harmonic_scoring(
 
     logic [11:0] candidate_bin;
 
+
+
     always_ff @(posedge clk)begin
         if (rst)begin
             valid <= 0;
@@ -40,19 +42,53 @@ module harmonic_scoring(
             scoring_state <= IDLE;
         end
         else begin
+            valid <= 1'b0;
+            read_en <= 1'b0;
+
             case (scoring_state)
                 IDLE: begin
-                    // TODO
+                    if (start)begin
+                        candidate_bin <= predicted_bin;
+                        nth_harmonic <= 1;
+                        harmonic_score <= 0;
+                        scoring_state <= REQUESTED_POWER;
+                    end
                 end
 
                 REQUESTED_POWER: begin
-                    // TODO
-
+                    read_addr <= candidate_bin * nth_harmonic;
+                    read_en <= 1;
+                    scoring_state <= ADD_POWER;
                 end
 
                 ADD_POWER: begin
-                    // TODO
+                    if (read_valid)begin
+                        case (nth_harmonic)
+                            1:begin
+                                harmonic_score <= harmonic_score + power_val;
+                            end
+                            2:begin
+                                harmonic_score <= harmonic_score + (power_val >> 1);
+                            end
+                            3:begin
+                                harmonic_score <= harmonic_score + (power_val / 3);
+                            end
+                            4:begin
+                                harmonic_score <= harmonic_score + (power_val >> 2);
+                            end
+                            default: begin
+                            end
+                        endcase
 
+                        if (nth_harmonic == 4)begin
+                            valid <= 1;
+                            scoring_state<= IDLE;
+                        end
+                        else begin
+                            nth_harmonic <= nth_harmonic + 1;
+                            scoring_state <= REQUESTED_POWER;
+                        end
+                    end
                 end
 
                 default: scoring_state <= IDLE;
