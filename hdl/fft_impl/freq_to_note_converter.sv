@@ -41,7 +41,8 @@ module freq_to_note_converter(
     typedef enum logic [1:0] {
         IDLE,
         READ_FREQ,
-        COMPARING_FREQ
+        COMPARING_FREQ,
+        CALCULATE_CENTS
     } state_t;
 
 
@@ -49,6 +50,7 @@ module freq_to_note_converter(
     logic [31:0] target_freq;
     logic [31:0] minimum_difference;
     logic [6:0] nearest_note;
+    logic [31:0] nearest_note_freq;
 
     state_t freq_to_note_converter_state;
 
@@ -64,6 +66,12 @@ module freq_to_note_converter(
         end
     end
     
+    logic signed [32:0] freq_error;
+    logic signed [47:0] cents_num;
+
+    assign freq_error = $signed({1'b0, target_freq}) - $signed({1'b0, nearest_note_freq});
+    assign cents_num = freq_error * 1731; // approx: 1731 * (f-f0)/f0
+
     always_ff @(posedge clk)begin
         if (rst)begin
             midi_note <= 0;
@@ -91,7 +99,7 @@ module freq_to_note_converter(
                         nearest_note <= LOWEST_NOTE_SUPPORTED;
                         minimum_difference <= 32'hFFFFFFFF;
                         curr_note_index <= 0;
-
+                        nearest_note_freq <= 0;
                         target_freq <= enhanced_freq;
 
                     end
@@ -102,6 +110,34 @@ module freq_to_note_converter(
                 end
 
                 COMPARING_FREQ: begin
+                    if (freq_difference < minimum_difference)begin
+                        minimum_difference <= freq_difference;
+                        nearest_note <= LOWEST_NOTE_SUPPORTED + curr_note_index;
+                        nearest_note_freq <= note_freq;
+                    end
+
+                    if (curr_note_index == NUM_NOTES - 1)begin
+                        freq_to_note_converter_state <= CALCULATE_CENTS;
+                    end
+                    
+                    else begin
+                        curr_note_index <= curr_note_index + 1;
+                        freq_to_note_converter_state <= READ_FREQ;
+                    end
+                end
+
+                CALCULATE_CENTS: begin
+                    midi_note <= nearest_note;
+
+                    if (nearest_note_freq != 0)begin
+                        // divsion might be an issue?
+                        cents_offset <= cents_num / $signed({1'b0, nearest_note_freq});
+                    end
+                    else begin
+                        cents_offset <= 0;
+                    end 
+                    out_valid <= 1;
+                    freq_to_note_converter_state <= IDLE;
 
                 end
 
