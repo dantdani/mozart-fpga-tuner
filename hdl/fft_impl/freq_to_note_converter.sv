@@ -38,11 +38,12 @@ module freq_to_note_converter(
         .douta(note_freq)
     );
 
-    typedef enum logic [1:0] {
+    typedef enum logic [2:0] {
         IDLE,
         READ_FREQ,
         COMPARING_FREQ,
-        CALCULATE_CENTS
+        CALCULATE_CENTS,
+        WAIT_DIVISION
     } state_t;
 
 
@@ -72,6 +73,29 @@ module freq_to_note_converter(
     assign freq_error = $signed({1'b0, target_freq}) - $signed({1'b0, nearest_note_freq});
     assign cents_num = freq_error * 1731; // approx: 1731 * (f-f0)/f0
 
+    logic [47:0] abs_cents_num, div_quotient;
+    logic div_start, div_done, div_error, div_busy;
+
+    // divsor works only with positive numbers
+    assign abs_cents_num = cents_num[47] ? -cents_num : cents_num;
+    
+    assign div_start = (freq_to_note_converter_state == CALCULATE_CENTS) && (nearest_note_freq != 0);
+
+    divider #(
+        .WIDTH(48)
+    ) cents_divider (
+        .clk(clk),
+        .rst(rst),
+        .dividend(abs_cents_num),
+        .divisor({16'b0, nearest_note_freq}),
+        .data_in_valid(div_start),
+        .quotient(div_quotient),
+        .remainder(),
+        .data_out_valid(div_done),
+        .error(div_error),
+        .busy(div_busy)
+    );
+
     always_ff @(posedge clk)begin
         if (rst)begin
             midi_note <= 0;
@@ -83,6 +107,7 @@ module freq_to_note_converter(
             minimum_difference <= 32'hFFFFFFFF;
             target_freq <= 0;
             curr_note_index <= 0;
+            nearest_note_freq <= 0;
 
 
             freq_to_note_converter_state <= IDLE;
@@ -127,19 +152,35 @@ module freq_to_note_converter(
                 end
 
                 CALCULATE_CENTS: begin
-                    midi_note <= nearest_note;
-
-                    if (nearest_note_freq != 0)begin
-                        // divsion might be an issue?
-                        cents_offset <= cents_num / $signed({1'b0, nearest_note_freq});
+                    if (nearest_note_freq != 0) begin
+                        freq_to_note_converter_state <= WAIT_DIVISION;
                     end
                     else begin
-                        cents_offset <= 0;
-                    end 
-                    out_valid <= 1;
-                    freq_to_note_converter_state <= IDLE;
+                        freq_to_note_converter_state <= IDLE;
+                    end
+                end
+
+                WAIT_DIVISION: begin
+                    if (div_done) begin
+
+                        if (!div_error) begin
+                            midi_note <= nearest_note;
+                            // -ve cents -> restore the sign
+                            if (cents_num[47]) begin
+                                cents_offset <= -$signed(div_quotient[15:0]);
+                            end
+                            else begin
+                                cents_offset <= $signed(div_quotient[15:0]);
+                            end
+
+                            out_valid <= 1;
+                        end
+
+                        freq_to_note_converter_state <= IDLE;
+                    end
 
                 end
+
 
                 default: freq_to_note_converter_state <= IDLE;
             endcase
