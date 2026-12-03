@@ -35,6 +35,7 @@ module note_smoother(
                 if (stable_note_valid && detected_note_number == stable_note_number)begin
                     matches_so_far <= 0;
                     candidate_note <= detected_note_number;
+                    stable_cents_offset <= cents_sum >>> 1;
                 end
                 else if (detected_note_number == candidate_note)begin
                     if (matches_so_far == min_req_matches_to_decide - 1)begin
