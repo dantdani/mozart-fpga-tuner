@@ -1,0 +1,50 @@
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '/usr/lib/x86_64-linux-gnu/libpython3.12.so.1.0'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:233  in gpi_load_users                  Running entry func 'initialize' from loaded library '/home/dandi/6205_python/lib/python3.12/site-packages/cocotb/simulator.cpython-312-x86_64-linux-gnu.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:114  in initialize                      Using Python 3.12.12 interpreter at /home/dandi/6205_python/bin/python3
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1796399135
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from /home/dandi/6205_python/lib/python3.12/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 12.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_fft_impl.test_fft_impulse (1/3)
+                                                            Impulse in: every bin should be the same real value.
+2457690.00ns INFO     cocotb.fft_impl                    fft done after 245760 cycles, stage counter = 1100
+2457740.00ns INFO     cocotb.fft_impl                    impulse bin 0: hw = (3+0j), numpy/4096 = 3.91+0.00j
+2457740.00ns INFO     cocotb.fft_impl                    impulse bin 1: hw = (3+0j), numpy/4096 = 3.91+0.00j
+2457740.00ns INFO     cocotb.fft_impl                    impulse bin 100: hw = (3+0j), numpy/4096 = 3.91+0.00j
+2457740.00ns INFO     cocotb.fft_impl                    impulse bin 700: hw = (3+0j), numpy/4096 = 3.91+0.00j
+2457740.00ns INFO     cocotb.fft_impl                    impulse bin 2048: hw = (3+0j), numpy/4096 = 3.91+0.00j
+2457740.00ns INFO     cocotb.fft_impl                    impulse bin 4095: hw = (3+0j), numpy/4096 = 3.91+0.00j
+2457740.00ns INFO     cocotb.fft_impl                    impulse worst error = 0.91 LSB at bin 0
+2457740.00ns INFO     cocotb.regression                  test_fft_impl.test_fft_impulse passed
+2457740.00ns INFO     cocotb.regression                  running test_fft_impl.test_fft_two_tones (2/3)
+                                                            Two sines at bins 100 and 700: peaks there and at the mirror bins, near zero elsewhere.
+4915440.00ns INFO     cocotb.fft_impl                    fft done after 245760 cycles, stage counter = 1100
+4915490.00ns INFO     cocotb.fft_impl                    two tones bin 0: hw = 0j, numpy/4096 = 0.00+0.00j
+4915490.00ns INFO     cocotb.fft_impl                    two tones bin 1: hw = 0j, numpy/4096 = 0.00+0.00j
+4915490.00ns INFO     cocotb.fft_impl                    two tones bin 100: hw = (-3-5000j), numpy/4096 = -0.00-4999.68j
+4915490.00ns INFO     cocotb.fft_impl                    two tones bin 700: hw = (-2-1500j), numpy/4096 = -0.00-1499.94j
+4915490.00ns INFO     cocotb.fft_impl                    two tones bin 2048: hw = 0j, numpy/4096 = 0.00+0.00j
+4915490.00ns INFO     cocotb.fft_impl                    two tones bin 4095: hw = 0j, numpy/4096 = 0.00+0.00j
+4915490.00ns INFO     cocotb.fft_impl                    two tones worst error = 6.00 LSB at bin 4
+4915490.00ns INFO     cocotb.regression                  test_fft_impl.test_fft_two_tones passed
+4915490.00ns INFO     cocotb.regression                  running test_fft_impl.test_fft_random (3/3)
+                                                            Random int16 noise: no structure, just has to match numpy everywhere.
+7373190.00ns INFO     cocotb.fft_impl                    fft done after 245760 cycles, stage counter = 1100
+7373240.00ns INFO     cocotb.fft_impl                    random bin 0: hw = (-12+0j), numpy/4096 = -9.48+0.00j
+7373240.00ns INFO     cocotb.fft_impl                    random bin 1: hw = (-10+18j), numpy/4096 = -4.70+22.57j
+7373240.00ns INFO     cocotb.fft_impl                    random bin 100: hw = (16-33j), numpy/4096 = 18.82-33.02j
+7373240.00ns INFO     cocotb.fft_impl                    random bin 700: hw = (-36+50j), numpy/4096 = -34.44+50.18j
+7373240.00ns INFO     cocotb.fft_impl                    random bin 2048: hw = (25+0j), numpy/4096 = 24.79+0.00j
+7373240.00ns INFO     cocotb.fft_impl                    random bin 4095: hw = (-9-28j), numpy/4096 = -4.70-22.57j
+7373240.00ns INFO     cocotb.fft_impl                    random worst error = 5.74 LSB at bin 4091
+7373240.00ns INFO     cocotb.regression                  test_fft_impl.test_fft_random passed
+7373240.00ns INFO     cocotb.regression                  ******************************************************************************************
+                                                        ** TEST                              STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        ******************************************************************************************
+                                                        ** test_fft_impl.test_fft_impulse     PASS     2457740.00           8.07     304678.79  **
+                                                        ** test_fft_impl.test_fft_two_tones   PASS     2457750.00           7.47     329187.60  **
+                                                        ** test_fft_impl.test_fft_random      PASS     2457750.00           7.49     328252.55  **
+                                                        ******************************************************************************************
+                                                        ** TESTS=3 PASS=3 FAIL=0 SKIP=0                7373240.00          23.02     320280.10  **
+                                                        ******************************************************************************************
