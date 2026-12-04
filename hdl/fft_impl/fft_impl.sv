@@ -219,7 +219,51 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 				The FFT ENGINE OWNS THE WORKIN 
 				BRAMS BOYS SO THIS NIGGA MUST BE HERE*/
 	logic        drain_valid;        //port A read data is a result this cycle
-	logic [11:0] drain_bin;          //bin index matching port A read data
+	logic        drain_valid_piplined[0:1];
+	logic 		 is_draining; 
+	logic [11:0] drain_bin; 
+	logic [11:0] drain_bin_piplined;          //bin index matching port A read data
+
+	always_ff@(posedge clk)begin
+		if(rst)begin
+			is_draining <= 0;
+			drain_valid <= 0;
+			drain_bin  <= 0;
+		end else begin
+			if(done && !is_draining)begin
+				is_draining <= 1'b1;
+			end else begin
+				if((drain_bin == FFT_POINTS/2 - 1)&&is_draining)begin
+					is_draining <= 0;
+				end
+			end
+			if(is_draining)begin
+				if((drain_bin == FFT_POINTS/2 - 1))begin
+					drain_bin <= 0;
+					drain_valid <= 1'b0;
+				end else begin
+					drain_bin <= drain_bin + 1;
+					drain_valid <= 1'b1;
+
+				end
+			end
+		end
+	end
+				
+	//pipline the drain and the address to leave the system;
+	always_ff@(posedge clk)begin
+		if(rst)begin
+			drain_bin_piplined <= 0;
+			drain_addr <= 0;
+			drain_valid_piplined[0] <= 0;
+			drain_valid_piplined[1] <= 0;
+		end else begin
+			drain_bin_piplined<= drain_bin;
+			drain_addr <= drain_bin_piplined;
+			drain_valid_piplined[0] <= drain_valid;
+			drain_valid_piplined[1] <= drain_valid_piplined[0];
+		end
+	end
 
 	// spectrum_magnitude -> spectrum_bram
 	logic [31:0] power_freq_bin;
