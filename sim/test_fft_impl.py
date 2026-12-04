@@ -10,11 +10,11 @@ N = 4096
 NUM_STAGES = 12
 TOLERANCE = 16  # LSBs of error allowed vs numpy after the 1/4096 scaling
 
-
+#reverse addressing-> Decimation in time!
 def bit_reverse(n):
     return int(format(n, "012b")[::-1], 2)
 
-
+#aggresively convert to int16
 def to_int16(v):
     v = v & 0xFFFF
     return v - 0x10000 if v & 0x8000 else v
@@ -38,6 +38,7 @@ async def run_fft(dut, samples):
     dut.spectrum_read_en.value = 0
     dut.spectrum_read_addr.value = 0
 
+    #wait for 5 clock cycles for things to settle
     for _ in range(5):
         await RisingEdge(dut.clk)
         await ReadOnly()
@@ -46,14 +47,15 @@ async def run_fft(dut, samples):
     await FallingEdge(dut.clk)
     dut.rst.value = 0
 
+    #wait for 5 clock cycles for things to settle(can be skipped)
     for _ in range(5):
         await RisingEdge(dut.clk)
         await ReadOnly()
 
     await FallingEdge(dut.clk)
 
-    # Load the twiddle rom straight from twiddle.mem so the test does not depend on FPATH.
-    mem_path = Path(__file__).resolve().parent.parent / "fft_impl" / "twiddle.mem"
+    # Load the twiddle rom straight from twiddle.mem.
+    mem_path = Path(__file__).resolve().parent.parent / "data" / "twiddle.mem"
     with open(mem_path) as f:
         for i, line in enumerate(f):
             dut.TWIDDLE_ROM.twiddle_rom.BRAM[i].value = int(line.strip(), 16)
@@ -63,6 +65,7 @@ async def run_fft(dut, samples):
         word = (int(samples[n]) & 0xFFFF) << 16
         dut.our_bram.fft_working_bram_inst.BRAM[bit_reverse(n)].value = word
 
+    #at this insatance all the twdilles factors and 4096 data are ready in "memory"
     # Tell the engine a frame is ready and kick it off.
     dut.frame_ready.value = 1
     dut.start.value = 1
@@ -114,6 +117,7 @@ def compare(dut, samples, results, name):
 async def test_fft_impulse(dut):
     """Impulse in: every bin should be the same real value."""
     samples = np.zeros(N, dtype=np.int16)
+    #test on exactly one
     samples[0] = 16000
     results = await run_fft(dut, samples)
     compare(dut, samples, results, "impulse")
@@ -146,16 +150,16 @@ def fft_impl_runner():
     proj_path = Path(__file__).resolve().parent
 
     sources = [
-        proj_path.parent / "fft_impl" / "fft_impl.sv",
-        proj_path.parent / "fft_impl" / "fft_controller.sv",
-        proj_path.parent / "fft_impl" / "radix_2_butterfly.sv",
-        proj_path.parent / "fft_impl" / "windowing.sv",
-        proj_path.parent / "fft_impl" / "spectrum_magnitude.sv",
-        proj_path.parent / "brams" / "fft_working_bram.sv",
-        proj_path.parent / "brams" / "twiddle_factor_bram.sv",
-        proj_path.parent / "brams" / "sprectrum_bram.sv",
-        proj_path.parent / "brams" / "xilinx_single_port_ram_read_first.sv",
-        proj_path.parent / "brams" / "xilinx_true_dual_port_read_first_2_clock_ram.sv",
+        proj_path.parent / "hdl" / "fft_impl.sv",
+        proj_path.parent / "hdl" / "fft_controller.sv",
+        proj_path.parent / "hdl" / "radix_2_butterfly.sv",
+        proj_path.parent / "hdl" / "windowing.sv",
+        proj_path.parent / "hdl" / "spectrum_magnitude.sv",
+        proj_path.parent / "hdl" / "fft_working_bram.sv",
+        proj_path.parent / "hdl" / "twiddle_factor_bram.sv",
+        proj_path.parent / "hdl" / "sprectrum_bram.sv",
+        proj_path.parent / "hdl" / "xilinx_single_port_ram_read_first.sv",
+        proj_path.parent / "hdl" / "xilinx_true_dual_port_read_first_2_clock_ram.sv",
     ]
     hdl_toplevel = "fft_impl"
 
@@ -164,14 +168,16 @@ def fft_impl_runner():
         sources=sources,
         hdl_toplevel=hdl_toplevel,
         always=True,
-        timescale=('1ns', '1ps')
+        timescale=('1ns', '1ps'),
+        waves=True
     )
 
     test_file = os.path.basename(__file__).replace(".py", "")
 
     runner.test(
         hdl_toplevel=hdl_toplevel,
-        test_module=test_file
+        test_module=test_file,
+        waves=True
     )
 
 if __name__ == "__main__":

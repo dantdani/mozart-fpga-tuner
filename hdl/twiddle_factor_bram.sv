@@ -1,3 +1,9 @@
+`ifdef SYNTHESIS
+`define FPATH(X) `"X`"
+`else
+`define FPATH(X) `"../../data/X`"
+`endif
+
 module twiddle_factor_bram(
 	input wire clk,
 	input wire [10:0] twiddle_addr, //2048 points are enough since we do 12 stage of 2028 points 

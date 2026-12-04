@@ -19,10 +19,11 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 	input wire read_en,
 
 	//SPECTRUM MAGNITUDE STUFF
-	input wire        spectrum_read_en,
-	input wire [11:0] spectrum_read_addr,
-	output logic [31:0] spectrum_power_out,
-	output logic        spectrum_read_valid
+	input wire        				spectrum_read_en,
+	input wire[NUM_STAGES-1:0] 		spectrum_read_addr,
+	output logic[DATA_WIDTH-1:0] 	spectrum_power_out,
+	output logic        			spectrum_read_valid,
+	output logic 					spectrum_ready
 );
 	localparam int NUM_STAGES = $clog2(FFT_POINTS);
 	localparam int DATA_WIDTH = 32;
@@ -75,7 +76,7 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 	// frame_start -> indicates a request to start processing a new audio frame
 	// start_frame -> the approved req; fpga is ready to accept the new frame
 	logic start_frame;
-	assign start_frame = frame_start && !busy && !is_windowing && !frame_ready;
+	assign start_frame = frame_start && !busy && !is_windowing && !frame_ready && !is_draining;
 
 
     // FFT Controller
@@ -301,10 +302,17 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 		end
 	end
 
+	//SET THE spectrum_ready HANDSHAKE BIT FOR fundamental_freq_detector module!
+	always_ff@(posedge clk)begin
+		if(rst)begin
+			spectrum_ready <= 0;
+		end else begin
+			spectrum_ready <= power_valid && (power_bin_index == (FFT_POINTS/2 -1));
+
 	// spectrum_magnitude -> spectrum_bram
-	logic [31:0] power_freq_bin;
-	logic [11:0] power_bin_index;
-	logic        power_valid;
+	logic [DATA_WIDTH-1:0] power_freq_bin;
+	logic [NUM_STAGES-1:0] power_bin_index;
+	logic        		   power_valid;
 
 	//SPECTRUM COMPUTATION STUFF
 		spectrum_magnitude POWER (

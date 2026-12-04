@@ -1,5 +1,9 @@
 `default_nettype none
-
+`ifdef SYNTHESIS
+`define FPATH(X) `"X`"
+`else
+`define FPATH(X) `"../../data/X`"
+`endif
 module freq_to_note_converter(
     input wire clk,
     input wire rst,
