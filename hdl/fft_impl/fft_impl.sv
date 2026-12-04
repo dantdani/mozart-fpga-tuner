@@ -25,6 +25,7 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 	output logic        spectrum_read_valid
 );
 	localparam int NUM_STAGES = $clog2(FFT_POINTS);
+	localparam int DATA_WIDTH = 32;
 	logic [NUM_STAGES - 1:0] addr_a;
   	logic [NUM_STAGES - 1:0] addr_b;
 	// twiddle bram stores 2048 entries -> needs only 11 bits
@@ -32,16 +33,16 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 
 	logic butterfly_done, butterfly_start;
 	logic fft_read_en, fft_write_en;
-	logic [31:0] first_operand;
-	logic [31:0] second_operand;
-	logic [31:0] twiddle_factor;
-	logic [31:0] first_operand_result;
-	logic [31:0] second_operand_result;
+	logic [DATA_WIDTH-1:0] first_operand;
+	logic [DATA_WIDTH-1:0] second_operand;
+	logic [DATA_WIDTH-1:0] twiddle_factor;
+	logic [DATA_WIDTH-1:0] first_operand_result;
+	logic [DATA_WIDTH-1:0] second_operand_result;
 
 	// signals for windowing
 	logic signed [15:0] window_out_a, window_out_b;
 	logic window_out_valid;	
-	logic [11:0] coeff_addr_a, coeff_addr_b; // hann coeff addresses 
+	logic [NUM_STAGES-s:0] coeff_addr_a, coeff_addr_b; // hann coeff addresses 
 
 	// mux to choose between windowing writing samples and fft controller reads/writes butterfly results
 	logic is_windowing;
@@ -117,6 +118,12 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 
 		.out_valid(butterfly_done)
 	);
+
+
+	//WORKING BRAM READ ADDRESS MULTIPLEXING
+	logic[NUM_STAGES-1:0] multiplexed_read_address;
+	logic[]
+	always_comb begin
 
 
     // WAITING FOR FIRA TO MULTIPLEX BETWEEN THE TWO ADDRESES FOR WINDOW STAGE AND DIT FFT STAGE
@@ -219,31 +226,30 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 				The FFT ENGINE OWNS THE WORKIN 
 				BRAMS BOYS SO THIS NIGGA MUST BE HERE*/
 	logic        drain_valid;        //port A read data is a result this cycle
-	logic        drain_valid_piplined[0:1];
+	logic        drain_valid_piplined;
 	logic 		 is_draining; 
-	logic [11:0] drain_bin; 
+	logic [11:0] drain_bin, drain_addr; 
 	logic [11:0] drain_bin_piplined;          //bin index matching port A read data
 
 	always_ff@(posedge clk)begin
 		if(rst)begin
-			is_draining <= 0;
-			drain_valid <= 0;
-			drain_bin  <= 0;
+			is_draining 				<= 0;
+			drain_valid 				<= 0;
+			drain_bin  					<= 0;
 		end else begin
+			drain_valid 				<= is_draining;
 			if(done && !is_draining)begin
-				is_draining <= 1'b1;
+				is_draining 			<= 1'b1;
 			end else begin
 				if((drain_bin == FFT_POINTS/2 - 1)&&is_draining)begin
-					is_draining <= 0;
+					is_draining 		<= 0;
 				end
 			end
 			if(is_draining)begin
 				if((drain_bin == FFT_POINTS/2 - 1))begin
-					drain_bin <= 0;
-					drain_valid <= 1'b0;
+					drain_bin 			<= 0;
 				end else begin
-					drain_bin <= drain_bin + 1;
-					drain_valid <= 1'b1;
+					drain_bin 			<= drain_bin + 1;
 
 				end
 			end
@@ -253,15 +259,13 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 	//pipline the drain and the address to leave the system;
 	always_ff@(posedge clk)begin
 		if(rst)begin
-			drain_bin_piplined <= 0;
-			drain_addr <= 0;
-			drain_valid_piplined[0] <= 0;
-			drain_valid_piplined[1] <= 0;
+			drain_bin_piplined 			<= 0;
+			drain_addr 					<= 0;
+			drain_valid_piplined	 	<= 0;
 		end else begin
-			drain_bin_piplined<= drain_bin;
-			drain_addr <= drain_bin_piplined;
-			drain_valid_piplined[0] <= drain_valid;
-			drain_valid_piplined[1] <= drain_valid_piplined[0];
+			drain_bin_piplined			<= drain_bin;
+			drain_addr 					<= drain_bin_piplined;
+			drain_valid_piplined		<= drain_valid;
 		end
 	end
 
@@ -276,8 +280,8 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 		.rst(rst),
 		.fft_output_real(first_operand[31:16]),
 		.fft_output_imaginary(first_operand[15:0]),
-		.fft_data_valid(drain_valid),
-		.fft_freq_bin_index(drain_bin),
+		.fft_data_valid(drain_valid_piplined),
+		.fft_freq_bin_index(drain_addr),
 		.power_freq_bin(power_freq_bin),
 		.corresponding_bin_index(power_bin_index),
 		.out_valid(power_valid)
