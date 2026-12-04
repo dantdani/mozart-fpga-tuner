@@ -1,85 +1,74 @@
 module fft_impl#(parameter FFT_POINTS = 4096)(
-    input  wire        clk,
-    input  wire        rst,
-    input  wire        start,
-    output logic       busy,
-    output logic       done,
-	output logic [3:0]  fft_stage,
+    input  wire        			clk,
+    input  wire        			rst,
+    input  wire        			start,
+    output logic       			busy,
+    output logic       			done,
+	output logic [3:0]  		fft_stage,
 
 	//WINDOWING STUFF
-	input wire signed [15:0] sample_in_a,
-	input wire signed [15:0] sample_in_b,
+	input wire signed [15:0] 	sample_in_a,
+	input wire signed [15:0] 	sample_in_b,
 	
-	input wire [15:0] coeff_in_a, 
-	input wire [15:0] coeff_in_b, 
+	input wire [15:0] 			coeff_in_a, 
+	input wire [15:0] 			coeff_in_b, 
 	
-	input wire frame_start,
-	input wire sample_valid,
-	input wire coeff_valid,
-	input wire read_en,
+	input wire 					frame_start,
+	input wire 					sample_valid,
+	input wire 					coeff_valid,
+	input wire 					read_en,
 
 	//SPECTRUM MAGNITUDE STUFF
-	input wire        				spectrum_read_en,
-	input wire[NUM_STAGES-1:0] 		spectrum_read_addr,
-	output logic[DATA_WIDTH-1:0] 	spectrum_power_out,
-	output logic        			spectrum_read_valid,
-	output logic 					spectrum_ready
+	input wire        			spectrum_read_en,
+	input wire [11:0] 			spectrum_read_addr,
+	output logic [31:0] 		spectrum_power_out,
+	output logic        		spectrum_read_valid
 );
-	localparam int NUM_STAGES = $clog2(FFT_POINTS);
-	localparam int DATA_WIDTH = 32;
-	logic [NUM_STAGES - 1:0] addr_a;
-  	logic [NUM_STAGES - 1:0] addr_b;
-	// twiddle bram stores 2048 entries -> needs only 11 bits
-	logic [NUM_STAGES - 2:0]  twiddle_addr;
-
-	logic butterfly_done, butterfly_start;
-	logic fft_read_en, fft_write_en;
-	logic [DATA_WIDTH-1:0] first_operand;
-	logic [DATA_WIDTH-1:0] second_operand;
-	logic [DATA_WIDTH-1:0] twiddle_factor;
-	logic [DATA_WIDTH-1:0] first_operand_result;
-	logic [DATA_WIDTH-1:0] second_operand_result;
-
-	// signals for windowing
-	logic signed [DATA_WIDTH/2 - 1:0] window_out_a, window_out_b;
-	logic window_out_valid;	
-	logic [NUM_STAGES-1:0] coeff_addr_a, coeff_addr_b; // hann coeff addresses 
-
-	// mux to choose between windowing writing samples and fft controller reads/writes butterfly results
-	logic is_windowing;
-
-	// signals that all 4096 windowed samples are stored
-	logic frame_ready;
-
-	// counter logic to write the windowed samples to fft_working_bram
-	logic [NUM_STAGES - 1:0]  window_add_a;
-	logic [NUM_STAGES - 1:0]  window_add_b;
-		// bit-reversed write addresses so the DIT stage 1 reads in order
-	logic [NUM_STAGES - 1:0]  window_add_a_rev;
-	logic [NUM_STAGES - 1:0]  window_add_b_rev;
-
-	//IVERILOG crash!! bit reverals!!....
+	//FFT RELATED SIGNALS AND ADDRESS PORTS
+	localparam int NUM_STAGES 	= 	$clog2(FFT_POINTS);
+	localparam int DATA_WIDTH 	= 	32;
+	logic [NUM_STAGES - 1:0] 		addr_a;
+  	logic [NUM_STAGES - 1:0] 		addr_b;
+	logic [NUM_STAGES - 2:0]  		twiddle_addr;	// twiddle bram stores 2048 entries -> needs only 11 bits
+	logic 							butterfly_done;
+	logic 							butterfly_start;
+	logic 							fft_read_en;
+	logic 							fft_start;
+	logic 							start_frame;
+	logic 							fft_write_en;
+	logic [DATA_WIDTH-1:0] 			first_operand;
+	logic [DATA_WIDTH-1:0] 			second_operand;
+	logic [DATA_WIDTH-1:0] 			twiddle_factor;
+	logic [DATA_WIDTH-1:0] 			first_operand_result;
+	logic [DATA_WIDTH-1:0] 			second_operand_result;
+	
+	//WINDOWING RELATED SIGNALS AND ADDRESS PORTS
+	logic signed [DATA_WIDTH/2-1:0] window_out_a, window_out_b;
+	logic 							window_out_valid;	
+	logic [NUM_STAGES-1:0] 			coeff_addr_a;		//hann coeff addresses 
+	logic [NUM_STAGES-1:0] 			coeff_addr_b; 		//hann coeff addresses 
+	logic 							is_windowing;
+	logic 							frame_ready; 		// signals that all 4096 windowed samples are stored
+	logic [NUM_STAGES - 1:0]  		window_add_a;		// counter logic to write the windowed samples to fft_working_bram
+	logic [NUM_STAGES - 1:0]  		window_add_b;
+	logic [NUM_STAGES - 1:0]  		window_add_a_rev; 	//bit-reversed write addresses so the DIT stage 1 reads in order
+	logic [NUM_STAGES - 1:0]  		window_add_b_rev;
+	
+	//IVERILOG X VIVADO COMPATIBLE BITREVERSAL LOGIC
 	always_comb begin
 		for (int i = 0; i < NUM_STAGES; i++) begin
-			window_add_a_rev[i] = window_add_a[NUM_STAGES - 1 - i];
-			window_add_b_rev[i] = window_add_b[NUM_STAGES - 1 - i];
+			window_add_a_rev[i]  = 	window_add_a[NUM_STAGES - 1 - i];
+			window_add_b_rev[i]  = 	window_add_b[NUM_STAGES - 1 - i];
 		end
 	end
-	
-	logic fft_start;
-
 	// all windowed samples are stored and we are not currently doing fft computation -> fft_controller is not busy
-	assign fft_start = start && frame_ready && !busy;
-
-
 	// we dont want to interrupt an ongoing fft computation due to the arrival of a new audio frame
 	// frame_start -> indicates a request to start processing a new audio frame
 	// start_frame -> the approved req; fpga is ready to accept the new frame
-	logic start_frame;
-	assign start_frame = frame_start && !busy && !is_windowing && !frame_ready && !is_draining;
+	assign fft_start = start && frame_ready && !busy;
+	assign start_frame = frame_start && !busy && !is_windowing && !frame_ready;
 
-
-    // FFT Controller
+    // FFT 	CONTROLLER
     fft_controller #(.FFT_POINTS(FFT_POINTS)) Controller (
         .clk(clk),
         .rst(rst),
@@ -96,8 +85,7 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
         .butterfly_start(butterfly_start)
     );
 
-    // Radix-2 Butterfly
-
+    //RADIX-2 ENGINE
 	radix_2_butterfly BUTTERFLY (
 		.clk(clk),
 		.rst(rst),
@@ -121,11 +109,11 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 	);
 
 
-	    //WORKING BRAM PORT MULTIPLEXING
-    // three owners of the working BRAM, never at the same time:
-    //   windowing  -> writes windowed samples at bit-reversed addresses (both ports)
-    //   draining   -> port A reads bins 0..2047 for the spectrum, port B idle
-    //   controller -> butterfly read/write on both ports
+	//WORKING BRAM PORT MULTIPLEXING
+    //three owners of the working BRAM, never at the same time:
+    //windowing  -> writes windowed samples at bit-reversed addresses (both ports)
+    //draining   -> port A reads bins 0..2047 for the spectrum, port B idle
+    //controller -> butterfly read/write on both ports
     logic [NUM_STAGES-1:0]   bram_a_addr,       bram_b_addr;
     logic [DATA_WIDTH-1:0]   bram_a_write_data, bram_b_write_data;
     logic                    bram_a_read_en,    bram_b_read_en;
@@ -200,9 +188,9 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 		end
 	end
 
-	// controller to decide fft_working_bram usage between windoiwng and fft
-	// is_windowing -> currently writing windowed samples
-	// frame_ready -> done writing all 4096 samples? 
+	//controller to decide fft_working_bram usage between windoiwng and fft
+	//is_windowing -> currently writing windowed samples
+	//frame_ready -> done writing all 4096 samples? 
 	always_ff @(posedge clk)begin
 		if (rst)begin
 			is_windowing <= 0;
@@ -242,50 +230,53 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 		.coeff_addr_b(coeff_addr_b)
 	);
 
+	// ---------------------------------------------------------------------
+	// Drain: copy FFT results out of the working BRAM into the spectrum path.
+	//
+	// The input is real, so bin N-k is the conjugate of bin k and the power
+	// spectrum is symmetric. Only bins 0..2047 are read out.
+	//
+	//   is_draining  : set on the controller's done pulse, cleared on the
+	//                  cycle drain_bin reaches 2047 (the last read is issued).
+	//   drain_bin    : counts 0..2047, one per clock. Drives port A address
+	//                  and read_en while draining.
+	//
+	// The BRAM has a 2-cycle read latency, so the valid flag and the bin
+	// label are each delayed by two registers to line up with the data:
+	//
+	//   drain_valid_piplined : high when first_operand holds a valid result
+	//   drain_addr           : the bin index that result belongs to
+	//
+	// While draining, port A write_en is held low and start_frame is blocked,
+	// so the next frame cannot overwrite the BRAM before it has been read.
+	// The FFT engine owns the working BRAM, so this logic lives here.
+	// ---------------------------------------------------------------------
+	logic        drain_valid;           // is_draining delayed 1
+	logic        drain_valid_piplined;  // is_draining delayed 2: port A data is a result
+	logic        is_draining;
+	logic [11:0] drain_bin;             // leading counter, drives the BRAM address
+	logic [11:0] drain_bin_piplined;    // drain_bin delayed 1
+	logic [11:0] drain_addr;            // drain_bin delayed 2: bin label for the squarer
+	logic last_drain_bin;
+	assign last_drain_bin = (drain_bin == FFT_POINTS/2 - 1);
 
-
-
-
-	
-	// ..fft is done cookin so now we gotta pull the results out of the working bram
-	// and hand them to the power block....only bins 0 to 2047 matter since real input mirrors the rest!
-	// is_draining -> set on done, cleared when drain_addr hits 2047 (last read fired)
-	// drain_addr  -> walks 0..2047 one per clk, drives port a addr + read_en while draining
-	// bram takes 2 clks to answer so drain_valid and drain_bin are is_draining/drain_addr delayed by 2
-	// -> when drain_valid is high first_operand IS the result for bin drain_bin..thats the contract!
-	// port a write_en must be 0 while draining and start_frame must wait for !is_draining
-	// or the next frame stomps the bram while we are still reading it!!....
-		/* drain: read results out of fft_working_bram into the spectrum path 
-				The FFT ENGINE OWNS THE WORKIN 
-				BRAMS BOYS SO THIS NIGGA MUST BE HERE*/
-	logic        drain_valid;        //port A read data is a result this cycle
-	logic        drain_valid_piplined;
-	logic 		 is_draining; 
-	logic [11:0] drain_bin, drain_addr; 
-	logic [11:0] drain_bin_piplined;          //bin index matching port A read data
-
-	always_ff@(posedge clk)begin
-		if(rst)begin
-			is_draining 				<= 0;
-			drain_valid 				<= 0;
-			drain_bin  					<= 0;
+	always_ff @(posedge clk) begin
+		if (rst) begin
+			is_draining <= 1'b0;
+			drain_valid <= 1'b0;
+			drain_bin   <= '0;
 		end else begin
-			drain_valid 				<= is_draining;
-			if(done && !is_draining)begin
-				is_draining 			<= 1'b1;
-			end else begin
-				if((drain_bin == FFT_POINTS/2 - 1)&&is_draining)begin
-					is_draining 		<= 0;
-				end
-			end
-			if(is_draining)begin
-				if((drain_bin == FFT_POINTS/2 - 1))begin
-					drain_bin 			<= 0;
-				end else begin
-					drain_bin 			<= drain_bin + 1;
+			drain_valid <= is_draining;
 
-				end
-			end
+			// flag: set on done, clear once the last read has been issued
+			if (done && !is_draining)
+				is_draining <= 1'b1;
+			else if (is_draining && last_drain_bin)
+				is_draining <= 1'b0;
+
+			// counter: walk 0..2047 while draining, wrap on the last bin
+			if (is_draining)
+				drain_bin <= last_drain_bin ? '0 : drain_bin + 1'b1;
 		end
 	end
 				
@@ -302,17 +293,10 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 		end
 	end
 
-	//SET THE spectrum_ready HANDSHAKE BIT FOR fundamental_freq_detector module!
-	always_ff@(posedge clk)begin
-		if(rst)begin
-			spectrum_ready <= 0;
-		end else begin
-			spectrum_ready <= power_valid && (power_bin_index == (FFT_POINTS/2 -1));
-
 	// spectrum_magnitude -> spectrum_bram
-	logic [DATA_WIDTH-1:0] power_freq_bin;
-	logic [NUM_STAGES-1:0] power_bin_index;
-	logic        		   power_valid;
+	logic [31:0] power_freq_bin;
+	logic [11:0] power_bin_index;
+	logic        power_valid;
 
 	//SPECTRUM COMPUTATION STUFF
 		spectrum_magnitude POWER (

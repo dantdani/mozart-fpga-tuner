@@ -1,0 +1,11 @@
+_history/
+.history/
+
+
+obj/
+.Xil/
+*.jou
+*.log
+sim/*_out.txt
+sim/*_results.txt
+sim_build/__pycache__/
