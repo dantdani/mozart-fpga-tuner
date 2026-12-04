@@ -40,9 +40,9 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 	logic [DATA_WIDTH-1:0] second_operand_result;
 
 	// signals for windowing
-	logic signed [15:0] window_out_a, window_out_b;
+	logic signed [DATA_WIDTH/2 - 1:0] window_out_a, window_out_b;
 	logic window_out_valid;	
-	logic [NUM_STAGES-s:0] coeff_addr_a, coeff_addr_b; // hann coeff addresses 
+	logic [NUM_STAGES-1:0] coeff_addr_a, coeff_addr_b; // hann coeff addresses 
 
 	// mux to choose between windowing writing samples and fft controller reads/writes butterfly results
 	logic is_windowing;
@@ -120,29 +120,61 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 	);
 
 
-	//WORKING BRAM READ ADDRESS MULTIPLEXING
-	logic[NUM_STAGES-1:0] multiplexed_read_address;
-	logic[]
-	always_comb begin
+	    //WORKING BRAM PORT MULTIPLEXING
+    // three owners of the working BRAM, never at the same time:
+    //   windowing  -> writes windowed samples at bit-reversed addresses (both ports)
+    //   draining   -> port A reads bins 0..2047 for the spectrum, port B idle
+    //   controller -> butterfly read/write on both ports
+    logic [NUM_STAGES-1:0]   bram_a_addr,       bram_b_addr;
+    logic [DATA_WIDTH-1:0]   bram_a_write_data, bram_b_write_data;
+    logic                    bram_a_read_en,    bram_b_read_en;
+    logic                    bram_a_write_en,   bram_b_write_en;
 
+    always_comb begin
+        // default: controller owns the BRAM
+        bram_a_addr       = addr_a;
+        bram_b_addr       = addr_b;
+        bram_a_write_data = first_operand_result;
+        bram_b_write_data = second_operand_result;
+        bram_a_read_en    = fft_read_en;
+        bram_b_read_en    = fft_read_en;
+        bram_a_write_en   = fft_write_en;
+        bram_b_write_en   = fft_write_en;
 
-    // WAITING FOR FIRA TO MULTIPLEX BETWEEN THE TWO ADDRESES FOR WINDOW STAGE AND DIT FFT STAGE
+        if (is_windowing) begin
+            bram_a_addr       = window_add_a_rev;
+            bram_b_addr       = window_add_b_rev;
+            bram_a_write_data = {window_out_a, 16'b0};
+            bram_b_write_data = {window_out_b, 16'b0};
+            bram_a_read_en    = 1'b0;
+            bram_b_read_en    = 1'b0;
+            bram_a_write_en   = window_out_valid;
+            bram_b_write_en   = window_out_valid;
+        end else if (is_draining) begin
+			/* leading counter, NOT drain_addr for 
+			Pipeling purposes here(data available 
+			after 2 cycles). Only read port a is used!*/
+            bram_a_addr       = drain_bin; 
+            bram_a_read_en    = 1'b1;
+            bram_a_write_en   = 1'b0;
+            bram_b_read_en    = 1'b0;
+            bram_b_write_en   = 1'b0;
+        end
+    end
+
     fft_working_bram our_bram (
         .clk(clk),
 
-        .port_a_addr(is_windowing ? window_add_a_rev : addr_a),
-        .port_a_write_data(is_windowing ? {window_out_a, 16'b0} : first_operand_result),
-        .port_a_read_en(!is_windowing && fft_read_en), // read happens only during fft computation
+        .port_a_addr(bram_a_addr),
+        .port_a_write_data(bram_a_write_data),
+        .port_a_read_en(bram_a_read_en),
+        .port_a_write_en(bram_a_write_en),
 
-		// can alternate between windowed samples and fft butterfly results
-        .port_a_write_en(is_windowing ? window_out_valid : fft_write_en), // 
+        .port_b_addr(bram_b_addr),
+        .port_b_write_data(bram_b_write_data),
+        .port_b_read_en(bram_b_read_en),
+        .port_b_write_en(bram_b_write_en),
 
-        .port_b_addr(is_windowing ? window_add_b_rev : addr_b),
-        .port_b_write_data(is_windowing ? {window_out_b, 16'b0} : second_operand_result),
-        .port_b_read_en(!is_windowing && fft_read_en), // read happens only during fft computation
-
-		// can alternate between windowed samples and fft butterfly results
-        .port_b_write_en(is_windowing ? window_out_valid : fft_write_en),
         .port_a_read_data(first_operand),
         .port_b_read_data(second_operand)
     );
