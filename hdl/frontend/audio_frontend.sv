@@ -111,10 +111,14 @@ module audio_frontend #(
         .sample_valid(dc_valid),
 
         .rd_en(rd_en),
-        .rd_addr(rd_addr),
-
-        .rd_data(rd_data),
+        .rd_addr_a(rd_addr),
+        .rd_addr_b({ADDR_WIDTH{1'b0}}),
+        
+        .rd_data_a(rd_data),
+        .rd_data_b(),
+        
         .rd_valid(rd_valid),
+        .rd_ready(),
 
         .wr_ptr(wr_ptr),
         .buffer_full(buffer_full)
