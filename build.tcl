@@ -22,8 +22,20 @@ if {[llength $files] != 0} {
 }
 
 # read in all system verilog files:
-set sources_sv [ glob ./hdl/*.sv ]
-read_verilog -sv $sources_sv
+# Load synthesizable RTL from the directories used by top_level.
+set sources_sv [lsort [glob \
+    ./hdl/*.sv \
+    ./hdl/frontend/*.sv \
+    ./hdl/brams/*.sv \
+    ./hdl/fft_impl/*.sv \
+    ./hdl/hdmi/*.sv \
+    ./hdl/dram/*.sv \
+]]
+
+foreach source $sources_sv {
+    puts "Reading SystemVerilog: $source"
+    read_verilog -sv $source
+}
 
 # read in all (if any) verilog files:
 set sources_v [ glob -nocomplain ./hdl/*.v ]

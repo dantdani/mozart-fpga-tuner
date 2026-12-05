@@ -22,7 +22,8 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 	input wire        			spectrum_read_en,
 	input wire [11:0] 			spectrum_read_addr,
 	output logic [31:0] 		spectrum_power_out,
-	output logic        		spectrum_read_valid
+	output logic        		spectrum_read_valid,
+	output logic 				spectrum_ready
 );
 	//FFT RELATED SIGNALS AND ADDRESS PORTS
 	localparam int NUM_STAGES 	= 	$clog2(FFT_POINTS);
@@ -297,6 +298,13 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 	logic [31:0] power_freq_bin;
 	logic [11:0] power_bin_index;
 	logic        power_valid;
+	always_ff @(posedge clk) begin
+		if (rst) begin
+			spectrum_ready <= 1'b0;
+		end else begin
+			spectrum_ready <= power_valid && (power_bin_index == FFT_POINTS / 2 - 1);
+		end
+    end
 
 	//SPECTRUM COMPUTATION STUFF
 		spectrum_magnitude POWER (
