@@ -45,6 +45,7 @@ module freq_to_note_converter(
     typedef enum logic [2:0] {
         IDLE,
         READ_FREQ,
+        DIFF_FREQ,
         COMPARING_FREQ,
         CALCULATE_CENTS,
         SCALE_CENTS,
@@ -63,15 +64,8 @@ module freq_to_note_converter(
 
     assign note_addr = curr_note_index;
 
+    // registered in DIFF_FREQ so the bram read, subtract and compare are not in one cycle
     logic [31:0] freq_difference;
-    always_comb begin
-        if (target_freq >= note_freq)begin
-            freq_difference = target_freq - note_freq;
-        end
-        else begin
-            freq_difference = note_freq - target_freq;
-        end
-    end
     
     logic signed [32:0] freq_error;
     logic signed [47:0] cents_num;
@@ -118,6 +112,7 @@ module freq_to_note_converter(
 
             freq_error <= '0;
             cents_num <= '0;
+            freq_difference <= '0;
 
 
             freq_to_note_converter_state <= IDLE;
@@ -141,6 +136,14 @@ module freq_to_note_converter(
                 end
 
                 READ_FREQ: begin
+                    freq_to_note_converter_state <= DIFF_FREQ;
+                end
+
+                DIFF_FREQ: begin
+                    if (target_freq >= note_freq)
+                        freq_difference <= target_freq - note_freq;
+                    else
+                        freq_difference <= note_freq - target_freq;
                     freq_to_note_converter_state <= COMPARING_FREQ;
                 end
 
@@ -197,6 +200,7 @@ module freq_to_note_converter(
 
                         freq_to_note_converter_state <= IDLE;
                     end
+
 
                 end
 

@@ -8,7 +8,7 @@ import numpy as np
 
 N = 4096
 FS = 48000
-TONE_HZ = 164.81          # bin 37.55
+TONES_HZ = [164.81, 170.0, 261.63, 440.0, 445.31, 659.26]   # E3, E3/F3 gap, C4, A4, bin 38 exact, E5
 PEAK_TOL = 0.15          # relative error on peak bin
 FLOOR_RATIO = 0.01       # leakage limit, |k - peak| > 5
 
@@ -114,36 +114,34 @@ def expected_power(samples, hann):
 
 
 @cocotb.test()
-async def test_drain_single_tone(dut):
-    """440 Hz Hann windowed. Expected peak bin 38."""
+async def test_drain_tone_sweep(dut):
+    """Hann windowed sinusoids. Expected peak bin = numpy peak bin for each tone."""
     hann_path = Path(__file__).resolve().parent.parent / "data" / "hann_coeffs.mem"
     hann = load_mem(hann_path)
     assert len(hann) == N, f"hann_coeffs.mem has {len(hann)} lines, expected {N}"
 
     n = np.arange(N)
-    samples = (10000 * np.sin(2 * np.pi * TONE_HZ * n / FS)).astype(np.int16)
+    for tone in TONES_HZ:
+        samples = (10000 * np.sin(2 * np.pi * tone * n / FS)).astype(np.int16)
 
-    power, max_power = await run_frame(dut, samples, hann)
-    expected = expected_power(samples, hann)
+        power, max_power = await run_frame(dut, samples, hann)
+        expected = expected_power(samples, hann)
 
-    hw_peak = int(np.argmax(power[1:])) + 1
-    ref_peak = int(np.argmax(expected[1:])) + 1
+        hw_peak = int(np.argmax(power[1:])) + 1
+        ref_peak = int(np.argmax(expected[1:])) + 1
 
-    for k in range(hw_peak - 3, hw_peak + 4):
-        dut._log.info(f"bin {k}: hw = {power[k]}, numpy = {expected[k]:.0f}")
-    dut._log.info(f"hw peak bin {hw_peak}, numpy peak bin {ref_peak}")
-    dut._log.info(f"spectrum_max_power = {max_power}, hw max over bins = {power[1:].max()}")
+        dut._log.info(f"{tone} Hz: hw peak bin {hw_peak}, numpy peak bin {ref_peak}, "
+                      f"power {power[hw_peak]} vs {expected[hw_peak]:.0f}, max_power {max_power}")
 
-    assert hw_peak == ref_peak, f"peak at bin {hw_peak}, expected {ref_peak}"
-    assert max_power == power[1:].max(), "spectrum_max_power does not match the loudest bin"
+        assert hw_peak == ref_peak, f"{tone} Hz: peak at bin {hw_peak}, expected {ref_peak}"
+        assert max_power == power[1:].max(), f"{tone} Hz: spectrum_max_power mismatch"
 
-    rel = abs(power[hw_peak] - expected[hw_peak]) / expected[hw_peak]
-    assert rel < PEAK_TOL, f"peak power off by {rel*100:.1f}%"
+        rel = abs(power[hw_peak] - expected[hw_peak]) / expected[hw_peak]
+        assert rel < PEAK_TOL, f"{tone} Hz: peak power off by {rel*100:.1f}%"
 
-    far = np.r_[1:hw_peak - 5, hw_peak + 6:N // 2]
-    leak = power[far].max()
-    assert leak < FLOOR_RATIO * power[hw_peak], f"leakage {leak} too high vs peak {power[hw_peak]}"
-
+        far = np.r_[1:hw_peak - 5, hw_peak + 6:N // 2]
+        leak = power[far].max()
+        assert leak < FLOOR_RATIO * power[hw_peak], f"{tone} Hz: leakage {leak} vs peak {power[hw_peak]}"
 
 def fft_drain_runner():
     sim = os.getenv("SIM", "icarus")

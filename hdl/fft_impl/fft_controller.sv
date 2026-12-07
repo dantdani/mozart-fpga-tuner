@@ -42,7 +42,6 @@ module fft_controller #(
 	logic [1:0] read_delayer;
 
     // Group addressing parameters
-    logic [NUM_STAGES:0] group_size;
     logic [NUM_STAGES:0] group_count;
     logic [NUM_STAGES:0] group_idx;
 	logic [NUM_STAGES:0] butterfly_stride;
@@ -50,7 +49,6 @@ module fft_controller #(
 	logic [NUM_STAGES:0] twiddle_stride;
     logic [NUM_STAGES:0] group_base;
 
-    assign group_size           = 1 << stage_counter;
 	assign butterfly_stride     = 1 << (stage_counter - 1);
     assign group_count          = FFT_POINTS >> stage_counter;
     assign group_idx            = butterfly_counter >> (stage_counter - 1);

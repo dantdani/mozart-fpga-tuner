@@ -14,12 +14,32 @@ module freq_enhancer(
     output logic out_valid
     );
 
-    logic signed [34:0] left_bin_power, center_bin_power, right_bin_power;
-    logic signed [34:0] num, denom;
-    
-    assign left_bin_power = $signed({3'b000, left_bin_strength});
-    assign center_bin_power = $signed({3'b000, center_bin_strength});
-    assign right_bin_power = $signed({3'b000, right_bin_strength});
+    // log2 in Q5.6: leading-one position, then six bits of mantissa.
+    logic [31:0] bin_strength [3];
+    logic [4:0]  bin_msb      [3];
+    logic [31:0] bin_norm     [3];
+    logic [10:0] bin_log      [3];
+
+    assign bin_strength[0] = left_bin_strength;
+    assign bin_strength[1] = center_bin_strength;
+    assign bin_strength[2] = right_bin_strength;
+
+    always_comb begin
+        for (int b = 0; b < 3; b++) begin
+            bin_msb[b] = '0;
+            for (int i = 0; i < 32; i++)
+                if (bin_strength[b][i]) bin_msb[b] = i[4:0];
+            bin_norm[b] = bin_strength[b] << (31 - bin_msb[b]);
+            bin_log[b]  = (bin_strength[b] == 0) ? 11'd0 : {bin_msb[b], bin_norm[b][30:25]};
+        end
+    end
+
+    logic signed [13:0] left_bin_power, center_bin_power, right_bin_power;
+    logic signed [13:0] num, denom;
+
+    assign left_bin_power   = $signed({3'b000, bin_log[0]});
+    assign center_bin_power = $signed({3'b000, bin_log[1]});
+    assign right_bin_power  = $signed({3'b000, bin_log[2]});
 
     assign num = right_bin_power - left_bin_power;
 
@@ -35,15 +55,14 @@ module freq_enhancer(
         OUTPUT_RES
     } state_t;
 
-    state_t freq_enhancer_state;
-
-    logic [11:0] operating_bin;
-    logic neg_offset;
-    logic [35:0] remainder, divisor;
-    logic [15:0] fractional;
-    logic [4:0] remaining_bits;
-    logic [27:0] refined_bin;
-    logic [43:0] freq_product;
+    state_t         freq_enhancer_state;
+    logic           neg_offset;
+    logic [11:0]    operating_bin;
+    logic [35:0]    remainder, divisor;
+    logic [15:0]    fractional;
+    logic [4:0]     remaining_bits;
+    logic [27:0]    refined_bin;
+    logic [43:0]    freq_product;
 
     // f = refined_bin * 48000/4096 = refind_bin * 375/32
     assign freq_product = refined_bin * 16'd375;
@@ -86,7 +105,7 @@ module freq_enhancer(
                                 remainder <= num;
                             end
 
-                            divisor <= denom; 
+                            divisor <= denom;
                             remaining_bits <= 16;
                             freq_enhancer_state <= DIVIDE_INSTR;
                         end
@@ -96,7 +115,7 @@ module freq_enhancer(
                     end
                 end
 
-                    
+
                 DIVIDE_INSTR: begin
                     if ((remainder << 1) >= divisor)begin
                         remainder <= (remainder << 1) - divisor;
@@ -119,7 +138,7 @@ module freq_enhancer(
                     freq_enhancer_state <= IDLE;
                     out_valid <= 1;
                 end
-                
+
                 default: begin
                     freq_enhancer_state <= IDLE;
                 end
@@ -128,4 +147,4 @@ module freq_enhancer(
     end
 endmodule
 
-`default_nettype wire   
+`default_nettype wire
