@@ -30,7 +30,7 @@ module freq_to_note_converter(
         .RAM_WIDTH(32),
         .RAM_DEPTH(25),
         .RAM_PERFORMANCE("LOW_LATENCY"),
-        .INIT_FILE("hdl/fft_impl/midi_freq_q16_16.mem")
+        .INIT_FILE(`FPATH(midi_freq_q16_16.mem))
     ) note_ferq_mem (
         .clka(clk),
         .rsta(rst),

@@ -47,6 +47,8 @@ module freq_to_note_converter(
         READ_FREQ,
         COMPARING_FREQ,
         CALCULATE_CENTS,
+        SCALE_CENTS,
+        START_DIVISION,
         WAIT_DIVISION
     } state_t;
 
@@ -74,8 +76,8 @@ module freq_to_note_converter(
     logic signed [32:0] freq_error;
     logic signed [47:0] cents_num;
 
-    assign freq_error = $signed({1'b0, target_freq}) - $signed({1'b0, nearest_note_freq});
-    assign cents_num = freq_error * 1731; // approx: 1731 * (f-f0)/f0
+    // assign freq_error = $signed({1'b0, target_freq}) - $signed({1'b0, nearest_note_freq});
+    // assign cents_num = freq_error * 1731; // approx: 1731 * (f-f0)/f0
 
     logic [47:0] abs_cents_num, div_quotient;
     logic div_start, div_done, div_error, div_busy;
@@ -83,7 +85,8 @@ module freq_to_note_converter(
     // divsor works only with positive numbers
     assign abs_cents_num = cents_num[47] ? -cents_num : cents_num;
     
-    assign div_start = (freq_to_note_converter_state == CALCULATE_CENTS) && (nearest_note_freq != 0);
+    // assign div_start = (freq_to_note_converter_state == CALCULATE_CENTS) && (nearest_note_freq != 0);
+    assign div_start = !rst && (freq_to_note_converter_state == START_DIVISION);
 
     divider #(
         .WIDTH(48)
@@ -112,6 +115,9 @@ module freq_to_note_converter(
             target_freq <= 0;
             curr_note_index <= 0;
             nearest_note_freq <= 0;
+
+            freq_error <= '0;
+            cents_num <= '0;
 
 
             freq_to_note_converter_state <= IDLE;
@@ -156,12 +162,21 @@ module freq_to_note_converter(
                 end
 
                 CALCULATE_CENTS: begin
-                    if (nearest_note_freq != 0) begin
-                        freq_to_note_converter_state <= WAIT_DIVISION;
-                    end
-                    else begin
+                    if (nearest_note_freq != 32'd0) begin
+                        freq_error <= $signed({1'b0, target_freq}) - $signed({1'b0, nearest_note_freq});
+                        freq_to_note_converter_state <= SCALE_CENTS;
+                    end else begin
                         freq_to_note_converter_state <= IDLE;
                     end
+                end
+
+                SCALE_CENTS: begin
+                    cents_num <= freq_error * 48'sd1731;
+                    freq_to_note_converter_state <= START_DIVISION;
+                end
+
+                START_DIVISION: begin
+                    freq_to_note_converter_state <= WAIT_DIVISION;
                 end
 
                 WAIT_DIVISION: begin

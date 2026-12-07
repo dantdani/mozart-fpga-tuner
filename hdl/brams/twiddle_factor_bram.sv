@@ -19,7 +19,7 @@ module twiddle_factor_bram(
 		.RAM_WIDTH(32),                       						// Specify RAM data width
 		.RAM_DEPTH(2048),                     						// Specify RAM depth (number of entries)
 		.RAM_PERFORMANCE("HIGH_PERFORMANCE"), 						// Select "HIGH_PERFORMANCE" or "LOW_LATENCY" 
-		.INIT_FILE("hdl/fft_impl/twiddle.mem")          			// Specify name/location of RAM initialization file if using one (leave blank if not)
+		.INIT_FILE(`FPATH(twiddle.mem))			          			// Specify name/location of RAM initialization file if using one (leave blank if not)
 	) twiddle_rom (
 		.addra(twiddle_addr),     									// Address bus, width determined from RAM_DEPTH
 		.dina('0),       											// RAM input data, width determined from RAM_WIDTH

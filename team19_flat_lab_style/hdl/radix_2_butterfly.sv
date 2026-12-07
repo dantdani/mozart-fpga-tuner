@@ -82,7 +82,9 @@ module radix_2_butterfly(
 			pipelined_first_imaginary_operand[1] <= pipelined_first_imaginary_operand[0];
 		end
 	end
-
+		
+	//half an lsb at the >>>15 boundary -> turns floor into round to nearest
+	localparam logic signed [32:0] ROUND_HALF = 33'sd1 <<< 14;
 	//now compute the butter flies!....and shift them back to their og places!....
 	always_ff@(posedge clk)begin
 		if(rst)begin
@@ -93,11 +95,11 @@ module radix_2_butterfly(
 			out_valid 				<= '0;
 		end else begin
 			out_valid <= '0;
-			first_result_real <= (pipelined_first_real_operand[1] + temp_real) >>> 15;
-			second_result_real <= (pipelined_first_real_operand[1] - temp_real) >>> 15;
+			first_result_real <= (pipelined_first_real_operand[1] + temp_real + ROUND_HALF) >>> 15;
+			second_result_real <= (pipelined_first_real_operand[1] - temp_real + ROUND_HALF) >>> 15;
 			//imaginary stuff
-			first_result_imaginary <= (pipelined_first_imaginary_operand[1] + temp_ima) >>> 15;
-			second_result_imaginary <= (pipelined_first_imaginary_operand[1] - temp_ima) >>>15;
+			first_result_imaginary <= (pipelined_first_imaginary_operand[1] + temp_ima + ROUND_HALF) >>> 15;
+			second_result_imaginary <= (pipelined_first_imaginary_operand[1] - temp_ima + ROUND_HALF) >>>15;
 
 			//assert out if true
 			if(pipelined_valid[1])begin

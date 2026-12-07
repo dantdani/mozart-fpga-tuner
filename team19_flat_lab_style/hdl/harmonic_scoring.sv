@@ -18,12 +18,16 @@ module harmonic_scoring(
 
     logic [2:0] nth_harmonic;
 
-    typedef enum logic [1:0] {
+    typedef enum logic [2:0] {
         IDLE,
         REQUESTED_POWER,
+        WAIT_POWER, 
+        WEIGHT_POWER,
         ADD_POWER
     } state_t;
 
+    logic [31:0] power_q, weighted_power;
+    wire [39:0] third_scaled = {8'b0, power_q} * 40'd85;
 
     state_t scoring_state;
 
@@ -40,6 +44,8 @@ module harmonic_scoring(
             nth_harmonic <= 0;
             candidate_bin <= 0;
             scoring_state <= IDLE;
+            power_q <= '0;
+            weighted_power <= '0;
         end
         else begin
             valid <= 1'b0;
@@ -58,36 +64,36 @@ module harmonic_scoring(
                 REQUESTED_POWER: begin
                     read_addr <= candidate_bin * nth_harmonic;
                     read_en <= 1;
+                    scoring_state <= WAIT_POWER;
+                end
+
+                WAIT_POWER: begin
+                    if (read_valid) begin
+                        power_q <= power_val;
+                        scoring_state <= WEIGHT_POWER;
+                    end
+                end
+
+                WEIGHT_POWER: begin
+                    case (nth_harmonic)
+                        3'd1: weighted_power <= power_q;
+                        3'd2: weighted_power <= power_q >> 1;
+                        3'd3: weighted_power <= third_scaled[39:8];
+                        3'd4: weighted_power <= power_q >> 2;
+                        default: weighted_power <= '0;
+                    endcase
                     scoring_state <= ADD_POWER;
                 end
 
                 ADD_POWER: begin
-                    if (read_valid)begin
-                        case (nth_harmonic)
-                            1:begin
-                                harmonic_score <= harmonic_score + power_val;
-                            end
-                            2:begin
-                                harmonic_score <= harmonic_score + (power_val >> 1);
-                            end
-                            3:begin
-                                harmonic_score <= harmonic_score + (power_val / 3);
-                            end
-                            4:begin
-                                harmonic_score <= harmonic_score + (power_val >> 2);
-                            end
-                            default: begin
-                            end
-                        endcase
+                    harmonic_score <= harmonic_score + {2'b0, weighted_power};
 
-                        if (nth_harmonic == 4)begin
-                            valid <= 1;
-                            scoring_state<= IDLE;
-                        end
-                        else begin
-                            nth_harmonic <= nth_harmonic + 1;
-                            scoring_state <= REQUESTED_POWER;
-                        end
+                    if (nth_harmonic == 3'd4) begin
+                        valid <= 1'b1;
+                        scoring_state <= IDLE;
+                    end else begin
+                        nth_harmonic <= nth_harmonic + 1'b1;
+                        scoring_state <= REQUESTED_POWER;
                     end
                 end
 

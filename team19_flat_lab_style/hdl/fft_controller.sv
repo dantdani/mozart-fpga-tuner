@@ -48,13 +48,14 @@ module fft_controller #(
 	logic [NUM_STAGES:0] butterfly_stride;
     logic [NUM_STAGES:0] butterfly_offset;
 	logic [NUM_STAGES:0] twiddle_stride;
+    logic [NUM_STAGES:0] group_base;
 
-    assign group_size       = 1 << stage_counter;
-	assign butterfly_stride = 1 << (stage_counter - 1);
-    assign group_count      = FFT_POINTS >> stage_counter;
-    assign group_idx        = butterfly_counter >> (stage_counter - 1);
-    assign butterfly_offset = butterfly_counter % (group_size >> 1);
-	//assign twiddle_stride       = FFT_POINTS >> stage_counter;
+    assign group_size           = 1 << stage_counter;
+	assign butterfly_stride     = 1 << (stage_counter - 1);
+    assign group_count          = FFT_POINTS >> stage_counter;
+    assign group_idx            = butterfly_counter >> (stage_counter - 1);
+    assign butterfly_offset     = butterfly_counter & (butterfly_stride - 1);
+    assign group_base           = group_idx << stage_counter;
 
     // ---------------------------------------------------------
     // FFT Controller FSM
@@ -66,7 +67,7 @@ module fft_controller #(
             addr_a          <= '0;
             addr_b          <= '0;
             twiddle_addr    <= '0;
-            butterfly_start <= 1'b0;
+            butterfly_start <=  0;
         end else begin
             case (state)
 
@@ -79,9 +80,9 @@ module fft_controller #(
                 READ_BRAMS: begin
                     //DATA ALREADY STORED IN BIT REVERSED ORDER SINCE WE ARE PERFORMING A DIT FFT
 				   //ALSO DELAYS THE SYSTEM 1CLK CYCLE AS WE WAIT FOR THE BRAM TO BE READ!
-					addr_a 			<= butterfly_offset + (group_size*group_idx);
-					addr_b 			<= butterfly_offset + (group_size*group_idx) + butterfly_stride;
-					twiddle_addr <= butterfly_offset << (NUM_STAGES - stage_counter);
+					addr_a 			<= butterfly_offset + group_base;
+					addr_b 			<= butterfly_offset + group_base + butterfly_stride;
+					twiddle_addr    <= butterfly_offset << (NUM_STAGES - stage_counter);
                     state 			<= WAIT_FOR_BRAMS;
                 end
 
