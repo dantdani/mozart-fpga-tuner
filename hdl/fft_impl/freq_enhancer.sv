@@ -34,12 +34,17 @@ module freq_enhancer(
         end
     end
 
+    // Registered so the log2 and the divider setup sit in separate cycles.
     logic signed [13:0] left_bin_power, center_bin_power, right_bin_power;
     logic signed [13:0] num, denom;
+    logic in_valid_q;
 
-    assign left_bin_power   = $signed({3'b000, bin_log[0]});
-    assign center_bin_power = $signed({3'b000, bin_log[1]});
-    assign right_bin_power  = $signed({3'b000, bin_log[2]});
+    always_ff @(posedge clk) begin
+        in_valid_q       <= rst ? 1'b0 : in_valid;
+        left_bin_power   <= $signed({3'b000, bin_log[0]});
+        center_bin_power <= $signed({3'b000, bin_log[1]});
+        right_bin_power  <= $signed({3'b000, bin_log[2]});
+    end
 
     assign num = right_bin_power - left_bin_power;
 
@@ -89,7 +94,7 @@ module freq_enhancer(
             out_valid <= 0;
             case (freq_enhancer_state)
                 IDLE: begin
-                    if (in_valid)begin
+                    if (in_valid_q)begin
                         operating_bin <= fundamental_bin_index;
 
 

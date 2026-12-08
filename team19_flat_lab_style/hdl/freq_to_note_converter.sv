@@ -17,18 +17,18 @@ module freq_to_note_converter(
     output logic out_valid
     );
 
-    localparam logic [6:0] LOWEST_NOTE_SUPPORTED = 52; // E3  
-    localparam logic [6:0] HIGHEST_NOTE_SUPPORTED = 76; // E5
+    localparam logic [6:0] LOWEST_NOTE_SUPPORTED = 40; // E2  
+    localparam logic [6:0] HIGHEST_NOTE_SUPPORTED = 88; // E6
 
     // Q16.16
-    localparam NUM_NOTES = 25;
+    localparam NUM_NOTES = 49;
     localparam NUM_NOTES_BITS = $clog2(NUM_NOTES);
     logic [NUM_NOTES_BITS-1:0] note_addr;
     logic [31:0] note_freq;
 
     xilinx_single_port_ram_read_first #(
         .RAM_WIDTH(32),
-        .RAM_DEPTH(25),
+        .RAM_DEPTH(49),
         .RAM_PERFORMANCE("LOW_LATENCY"),
         .INIT_FILE(`FPATH(midi_freq_q16_16.mem))
     ) note_ferq_mem (

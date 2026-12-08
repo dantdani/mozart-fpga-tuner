@@ -55,7 +55,7 @@ module top_level (
     .MIC_CHANNEL(1'b0),
     .BUFFER_DEPTH(4096),
     .AGC_ENABLE(1'b0),
-    .DC_REMOVE_ENABLE(1'b0)
+    .DC_REMOVE_ENABLE(1'b1)
   ) audio_frontend_inst (
     .clk(clk_100mhz),
     .rst_n(~sys_rst),

@@ -19,9 +19,10 @@ module fundamental_freq_detector(
     );
 
     // need to determine the first bin to do the freq detection to avoid searching very low frequencies
-    localparam logic [11:0] FIRST_SEARCH_BIN = 13;   // ~152 Hz, just under E3
-    localparam logic [11:0] LAST_SEARCH_BIN  = 57;   // ~668 Hz, just over E5
-    localparam GATE_SHIFT = 3;                       // candidate must have >= max/8 at its own bin
+    localparam logic [11:0] FIRST_SEARCH_BIN = 6;    // ~70 Hz, just under E2
+    localparam logic [11:0] LAST_SEARCH_BIN  = 115;  // ~1348 Hz, just over E6
+    localparam GATE_SHIFT = 6;                       // candidate must have >= max/64 at its own bin
+    localparam logic [31:0] MIN_PEAK_POWER = 32'd256; // below this the frame is silence: report no note
 
 
     logic [11:0] curr_candidate_bin;
@@ -95,7 +96,10 @@ module fundamental_freq_detector(
                         curr_candidate_bin <= FIRST_SEARCH_BIN;
                         max_score_so_far <= 0;
                         fundamental_bin_index <= 0;
-                        freq_detector_state <= CHECK_FUNDAMENTAL;
+                        if (spectrum_max_power < MIN_PEAK_POWER)
+                            out_valid <= 1;
+                        else
+                            freq_detector_state <= CHECK_FUNDAMENTAL;
                     end
 
                 end

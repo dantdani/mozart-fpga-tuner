@@ -339,7 +339,7 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 			spectrum_max_power <= '0;
 		end else if (done && !is_draining) begin
 			spectrum_max_power <= '0;
-		end else if (power_valid && (power_bin_index != 0) && (power_freq_bin > spectrum_max_power)) begin
+		end else if (power_valid && (power_bin_index >= 12'd6) && (power_freq_bin > spectrum_max_power)) begin
 			spectrum_max_power <= power_freq_bin;
 		end
 	end
