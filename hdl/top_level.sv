@@ -1,25 +1,25 @@
 `default_nettype none
 
 module top_level (
-  input wire clk_100mhz, //crystal reference clock
-  input wire [15:0] sw, //all 16 input slide switches
-  input wire [3:0] btn, //all four momentary button switches
+  input wire            clk_100mhz, //crystal reference clock
+  input wire [15:0]     sw, //all 16 input slide switches
+  input wire [3:0]      btn, //all four momentary button switches
 
-  input wire mic_sd, //i2s sd signal
-  output logic mic_sck, //i2s sck signal
-  output logic mic_ws, //i2s ws signal
-  output logic mic_sel, //i2s sel signal (0)
+  input wire            mic_sd, //i2s sd signal
+  output logic          mic_sck, //i2s sck signal
+  output logic          mic_ws, //i2s ws signal
+  output logic          mic_sel, //i2s sel signal (0)
 
-  output logic [15:0] led, //16 green output LEDs (located right above switches)
-  output logic [2:0] rgb0, //rgb led
-  output logic [2:0] rgb1, //rgb led
+  output logic [15:0]   led, //16 green output LEDs (located right above switches)
+  output logic [2:0]    rgb0, //rgb led
+  output logic [2:0]    rgb1, //rgb led
 
   // output logic [2:0] hdmi_tx_p, //hdmi output signals (positives) (blue, green, red)
   // output logic [2:0] hdmi_tx_n, //hdmi output signals (negatives) (blue, green, red)
   // output logic hdmi_clk_p, hdmi_clk_n, //differential hdmi clock
   
-  output wire [3:0]  ss0_an, ss1_an, //seven segment dec anode
-  output wire [6:0]  ss0_c, ss1_c //seven segment dec cathode
+  output wire [3:0]     ss0_an, ss1_an, //seven segment dec anode
+  output wire [6:0]     ss0_c, ss1_c //seven segment dec cathode
 );
 
   logic [1:0] rst_pipe = 2'b11;
@@ -34,17 +34,17 @@ module top_level (
 
   // assign {hdmi_tx_p, hdmi_tx_n, hdmi_clk_p, hdmi_clk_n} = '0;
 
-  logic signed [15:0] audio_rd_data;
-  logic audio_rd_valid;
+  logic signed [15:0]     audio_rd_data;
+  logic                   audio_rd_valid;
 
-  logic [11:0] audio_wr_ptr;
-  logic audio_buffer_full;
+  logic [11:0]            audio_wr_ptr;
+  logic                   audio_buffer_full;
 
-  logic audio_rd_en;
-  logic [11:0] audio_rd_addr;
+  logic                   audio_rd_en;
+  logic [11:0]            audio_rd_addr;
 
-  logic signed [15:0] mic_pcm;
-  logic mic_pcm_valid;
+  logic signed [15:0]     mic_pcm;
+  logic                   mic_pcm_valid;
 
   assign audio_rd_en = sw[15];
   assign audio_rd_addr = sw[11:0];
@@ -55,7 +55,7 @@ module top_level (
     .MIC_CHANNEL(1'b0),
     .BUFFER_DEPTH(4096),
     .AGC_ENABLE(1'b0),
-    .DC_REMOVE_ENABLE(1'b0)
+    .DC_REMOVE_ENABLE(1'b1)
   ) audio_frontend_inst (
     .clk(clk_100mhz),
     .rst_n(~sys_rst),
@@ -210,6 +210,7 @@ module top_level (
   wire spectrum_read_en, spectrum_read_valid;
   wire [11:0] spectrum_read_addr;
   wire [31:0] spectrum_power;
+  wire [31:0] spectrum_max_power;
 
   fft_impl #(.FFT_POINTS(4096)) fft_inst (
     .clk(clk_100mhz),
@@ -232,15 +233,17 @@ module top_level (
     .spectrum_read_addr(spectrum_read_addr),
     .spectrum_power_out(spectrum_power),
     .spectrum_read_valid(spectrum_read_valid),
-    .spectrum_ready(spectrum_ready)
+    .spectrum_ready(spectrum_ready),
+    .spectrum_max_power(spectrum_max_power)
   );
 
-  logic [11:0] read_addr;
-  logic read_en;
-  logic [11:0] fundamental_bin_index;
-  logic [31:0] fundamental_strength;
-  logic out_valid;
-  logic [15:0] confidence_out;
+  
+  logic             out_valid;
+  logic             read_en;
+  logic [11:0]      read_addr;
+  logic [11:0]      fundamental_bin_index;
+  logic [31:0]      fundamental_strength;
+  logic [15:0]      confidence_out;
 
   fundamental_freq_detector ffd_inst (
     .clk(clk_100mhz),
@@ -250,6 +253,7 @@ module top_level (
     .spectrum_valid(spectrum_read_valid && !neighbor_owns_read),
     .frame_start(pitch_frame_start),
     .spectrum_ready(spectrum_ready),
+    .spectrum_max_power(spectrum_max_power),
     
     .read_addr(read_addr),
     .read_en(read_en),

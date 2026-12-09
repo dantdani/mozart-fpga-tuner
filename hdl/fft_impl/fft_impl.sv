@@ -23,7 +23,8 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 	input wire [11:0] 			spectrum_read_addr,
 	output logic [31:0] 		spectrum_power_out,
 	output logic        		spectrum_read_valid,
-	output logic 				spectrum_ready
+	output logic 				spectrum_ready,
+	output logic [31:0]			spectrum_max_power
 );
 	//FFT RELATED SIGNALS AND ADDRESS PORTS
 	localparam int NUM_STAGES 	= 	$clog2(FFT_POINTS);
@@ -330,4 +331,16 @@ module fft_impl#(parameter FFT_POINTS = 4096)(
 		.power_out(spectrum_power_out),  // port: to pitch block
 		.read_valid(spectrum_read_valid) // port: to pitch block
 	);
+
+	// loudest bin of the frame, excluding dc. used by the pitch block as a floor
+	// for candidate fundamentals. reset when the drain begins, final by spectrum_ready
+	always_ff @(posedge clk) begin
+		if (rst) begin
+			spectrum_max_power <= '0;
+		end else if (done && !is_draining) begin
+			spectrum_max_power <= '0;
+		end else if (power_valid && (power_bin_index >= 12'd6) && (power_freq_bin > spectrum_max_power)) begin
+			spectrum_max_power <= power_freq_bin;
+		end
+	end
 endmodule

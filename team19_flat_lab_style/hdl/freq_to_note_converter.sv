@@ -17,18 +17,18 @@ module freq_to_note_converter(
     output logic out_valid
     );
 
-    localparam logic [6:0] LOWEST_NOTE_SUPPORTED = 52; // E3  
-    localparam logic [6:0] HIGHEST_NOTE_SUPPORTED = 76; // E5
+    localparam logic [6:0] LOWEST_NOTE_SUPPORTED = 40; // E2  
+    localparam logic [6:0] HIGHEST_NOTE_SUPPORTED = 88; // E6
 
     // Q16.16
-    localparam NUM_NOTES = 25;
+    localparam NUM_NOTES = 49;
     localparam NUM_NOTES_BITS = $clog2(NUM_NOTES);
     logic [NUM_NOTES_BITS-1:0] note_addr;
     logic [31:0] note_freq;
 
     xilinx_single_port_ram_read_first #(
         .RAM_WIDTH(32),
-        .RAM_DEPTH(25),
+        .RAM_DEPTH(49),
         .RAM_PERFORMANCE("LOW_LATENCY"),
         .INIT_FILE(`FPATH(midi_freq_q16_16.mem))
     ) note_ferq_mem (
@@ -45,8 +45,11 @@ module freq_to_note_converter(
     typedef enum logic [2:0] {
         IDLE,
         READ_FREQ,
+        DIFF_FREQ,
         COMPARING_FREQ,
         CALCULATE_CENTS,
+        SCALE_CENTS,
+        START_DIVISION,
         WAIT_DIVISION
     } state_t;
 
@@ -61,21 +64,14 @@ module freq_to_note_converter(
 
     assign note_addr = curr_note_index;
 
+    // registered in DIFF_FREQ so the bram read, subtract and compare are not in one cycle
     logic [31:0] freq_difference;
-    always_comb begin
-        if (target_freq >= note_freq)begin
-            freq_difference = target_freq - note_freq;
-        end
-        else begin
-            freq_difference = note_freq - target_freq;
-        end
-    end
     
     logic signed [32:0] freq_error;
     logic signed [47:0] cents_num;
 
-    assign freq_error = $signed({1'b0, target_freq}) - $signed({1'b0, nearest_note_freq});
-    assign cents_num = freq_error * 1731; // approx: 1731 * (f-f0)/f0
+    // assign freq_error = $signed({1'b0, target_freq}) - $signed({1'b0, nearest_note_freq});
+    // assign cents_num = freq_error * 1731; // approx: 1731 * (f-f0)/f0
 
     logic [47:0] abs_cents_num, div_quotient;
     logic div_start, div_done, div_error, div_busy;
@@ -83,7 +79,8 @@ module freq_to_note_converter(
     // divsor works only with positive numbers
     assign abs_cents_num = cents_num[47] ? -cents_num : cents_num;
     
-    assign div_start = (freq_to_note_converter_state == CALCULATE_CENTS) && (nearest_note_freq != 0);
+    // assign div_start = (freq_to_note_converter_state == CALCULATE_CENTS) && (nearest_note_freq != 0);
+    assign div_start = !rst && (freq_to_note_converter_state == START_DIVISION);
 
     divider #(
         .WIDTH(48)
@@ -113,6 +110,10 @@ module freq_to_note_converter(
             curr_note_index <= 0;
             nearest_note_freq <= 0;
 
+            freq_error <= '0;
+            cents_num <= '0;
+            freq_difference <= '0;
+
 
             freq_to_note_converter_state <= IDLE;
         end
@@ -135,6 +136,14 @@ module freq_to_note_converter(
                 end
 
                 READ_FREQ: begin
+                    freq_to_note_converter_state <= DIFF_FREQ;
+                end
+
+                DIFF_FREQ: begin
+                    if (target_freq >= note_freq)
+                        freq_difference <= target_freq - note_freq;
+                    else
+                        freq_difference <= note_freq - target_freq;
                     freq_to_note_converter_state <= COMPARING_FREQ;
                 end
 
@@ -156,12 +165,21 @@ module freq_to_note_converter(
                 end
 
                 CALCULATE_CENTS: begin
-                    if (nearest_note_freq != 0) begin
-                        freq_to_note_converter_state <= WAIT_DIVISION;
-                    end
-                    else begin
+                    if (nearest_note_freq != 32'd0) begin
+                        freq_error <= $signed({1'b0, target_freq}) - $signed({1'b0, nearest_note_freq});
+                        freq_to_note_converter_state <= SCALE_CENTS;
+                    end else begin
                         freq_to_note_converter_state <= IDLE;
                     end
+                end
+
+                SCALE_CENTS: begin
+                    cents_num <= freq_error * 48'sd1731;
+                    freq_to_note_converter_state <= START_DIVISION;
+                end
+
+                START_DIVISION: begin
+                    freq_to_note_converter_state <= WAIT_DIVISION;
                 end
 
                 WAIT_DIVISION: begin
@@ -182,6 +200,7 @@ module freq_to_note_converter(
 
                         freq_to_note_converter_state <= IDLE;
                     end
+
 
                 end
 

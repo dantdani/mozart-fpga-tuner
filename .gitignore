@@ -7,3 +7,6 @@ obj/
 *.jou
 *.log
 sim_build/__pycache__/
+
+sim_build/
+__pycache__/

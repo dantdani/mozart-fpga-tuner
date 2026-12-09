@@ -1,0 +1,29 @@
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:242  in gpi_load_users                  Loaded entry library: '/usr/lib/x86_64-linux-gnu/libpython3.12.so.1.0'
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:233  in gpi_load_users                  Running entry func 'initialize' from loaded library '/home/dandi/6205_python/lib/python3.12/site-packages/cocotb/simulator.cpython-312-x86_64-linux-gnu.so'
+     -.--ns INFO     pygpi                              ..ib/pygpi/embed.cpp:114  in initialize                      Using Python 3.12.12 interpreter at /home/dandi/6205_python/bin/python3
+     -.--ns INFO     gpi                                ../gpi/GpiCommon.cpp:74   in gpi_print_registered_impl       GPI: VPI support registered
+     0.00ns INFO     cocotb.initialize                  Seeding Python random module with 1796619839
+     0.00ns INFO     cocotb.initialize                  Initialized cocotb v2.1.0 from /home/dandi/6205_python/lib/python3.12/site-packages/cocotb
+     0.00ns INFO     cocotb.initialize                  Running on Icarus Verilog version 12.0 (stable)
+     0.00ns INFO     cocotb.regression                  Running tests
+     0.00ns INFO     cocotb.regression                  running test_fft_drain.test_drain_single_tone (1/1)
+                                                            440 Hz Hann windowed. Expected peak bin 38.
+2519210.00ns INFO     cocotb.fft_impl                    spectrum_ready after 247814 cycles
+2539695.00ns INFO     cocotb.fft_impl                    bin 11: hw = 37, numpy = 37
+2539695.00ns INFO     cocotb.fft_impl                    bin 12: hw = 545, numpy = 554
+2539695.00ns INFO     cocotb.fft_impl                    bin 13: hw = 1280057, numpy = 1280057
+2539695.00ns INFO     cocotb.fft_impl                    bin 14: hw = 6214265, numpy = 6214265
+2539695.00ns INFO     cocotb.fft_impl                    bin 15: hw = 1876040, numpy = 1876040
+2539695.00ns INFO     cocotb.fft_impl                    bin 16: hw = 877, numpy = 877
+2539695.00ns INFO     cocotb.fft_impl                    bin 17: hw = 50, numpy = 50
+2539695.00ns INFO     cocotb.fft_impl                    hw peak bin 14, numpy peak bin 14
+2539695.00ns INFO     cocotb.fft_impl                    spectrum_max_power = 6214265, hw max over bins = 6214265
+2539695.00ns INFO     cocotb.regression                  test_fft_drain.test_drain_single_tone passed
+2539695.00ns INFO     cocotb.regression                  ***********************************************************************************************
+                                                        ** TEST                                   STATUS  SIM TIME (ns)  REAL TIME (s)  RATIO (ns/s) **
+                                                        ***********************************************************************************************
+                                                        ** test_fft_drain.test_drain_single_tone   PASS     2539695.00           8.60     295166.51  **
+                                                        ***********************************************************************************************
+                                                        ** TESTS=1 PASS=1 FAIL=0 SKIP=0                     2539695.00           8.60     295152.03  **
+                                                        ***********************************************************************************************
+FST info: dumpfile /home/dandi/6205/fa26-6205-team19/team19_flat_lab_style/sim/sim_build/fft_impl.fst opened for output.

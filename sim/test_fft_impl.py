@@ -8,23 +8,22 @@ import numpy as np
 
 N = 4096
 NUM_STAGES = 12
-TOLERANCE = 16  # LSBs of error allowed vs numpy after the 1/4096 scaling
+TOLERANCE = 16  # LSB
 
-#reverse addressing-> Decimation in time!
+
 def bit_reverse(n):
     return int(format(n, "012b")[::-1], 2)
 
-#aggresively convert to int16
+
 def to_int16(v):
     v = v & 0xFFFF
     return v - 0x10000 if v & 0x8000 else v
 
 
 async def run_fft(dut, samples):
-    """Preload samples into the working bram, run the fft, return 4096 complex results."""
+    """Load BRAM, run FFT, return 4096 complex outputs."""
     cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
 
-    # Initialize every input before reset and while reset is asserted.
     dut.rst.value = 1
     dut.start.value = 0
     dut.sample_in_a.value = 0
@@ -38,35 +37,31 @@ async def run_fft(dut, samples):
     dut.spectrum_read_en.value = 0
     dut.spectrum_read_addr.value = 0
 
-    #wait for 5 clock cycles for things to settle
     for _ in range(5):
         await RisingEdge(dut.clk)
         await ReadOnly()
 
-    # Deassert at a falling edge, when inputs can be changed safely.
     await FallingEdge(dut.clk)
     dut.rst.value = 0
 
-    #wait for 5 clock cycles for things to settle(can be skipped)
     for _ in range(5):
         await RisingEdge(dut.clk)
         await ReadOnly()
 
     await FallingEdge(dut.clk)
 
-    # Load the twiddle rom straight from twiddle.mem.
+    # Load twiddle ROM.
     mem_path = Path(__file__).resolve().parent.parent / "data" / "twiddle.mem"
     with open(mem_path) as f:
         for i, line in enumerate(f):
             dut.TWIDDLE_ROM.twiddle_rom.BRAM[i].value = int(line.strip(), 16)
 
-    # Load the input samples in bit reversed order: real in the top 16 bits, imaginary 0.
+    # Write samples at bit-reversed addresses.
     for n in range(N):
         word = (int(samples[n]) & 0xFFFF) << 16
         dut.our_bram.fft_working_bram_inst.BRAM[bit_reverse(n)].value = word
 
-    #at this insatance all the twdilles factors and 4096 data are ready in "memory"
-    # Tell the engine a frame is ready and kick it off.
+    # Start.
     dut.frame_ready.value = 1
     dut.start.value = 1
 
@@ -88,7 +83,7 @@ async def run_fft(dut, samples):
         await RisingEdge(dut.clk)
         await ReadOnly()
 
-    # Read the results back out of the working bram. They are in natural order now.
+    # Read results in natural order.
     results = np.zeros(N, dtype=complex)
     for k in range(N):
         word = int(dut.our_bram.fft_working_bram_inst.BRAM[k].value)
@@ -115,9 +110,8 @@ def compare(dut, samples, results, name):
 
 @cocotb.test()
 async def test_fft_impulse(dut):
-    """Impulse in: every bin should be the same real value."""
+    """Impulse. Expected X[k] = 16000/4096."""
     samples = np.zeros(N, dtype=np.int16)
-    #test on exactly one
     samples[0] = 16000
     results = await run_fft(dut, samples)
     compare(dut, samples, results, "impulse")
@@ -125,7 +119,7 @@ async def test_fft_impulse(dut):
 
 @cocotb.test()
 async def test_fft_two_tones(dut):
-    """Two sines at bins 100 and 700: peaks there and at the mirror bins, near zero elsewhere."""
+    """Tones at bins 100, 700."""
     n = np.arange(N)
     samples = (10000 * np.sin(2 * np.pi * 100 * n / N)
                + 3000 * np.sin(2 * np.pi * 700 * n / N)).astype(np.int16)
@@ -135,7 +129,7 @@ async def test_fft_two_tones(dut):
 
 @cocotb.test()
 async def test_fft_random(dut):
-    """Random int16 noise: no structure, just has to match numpy everywhere."""
+    """Random int16."""
     rng = np.random.default_rng(6205)
     samples = rng.integers(-4000, 4000, size=N).astype(np.int16)
     results = await run_fft(dut, samples)
