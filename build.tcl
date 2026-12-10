@@ -29,6 +29,7 @@ set sources_sv [lsort [glob \
     ./hdl/brams/*.sv \
     ./hdl/fft_impl/*.sv \
     ./hdl/hdmi/*.sv \
+    ./hdl/hdmi/cordic/*.sv \
     ./hdl/dram/*.sv \
 ]]
 

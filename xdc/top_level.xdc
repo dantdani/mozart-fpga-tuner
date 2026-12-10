@@ -48,6 +48,17 @@ set_property CONFIG_VOLTAGE 3.3 [current_design]
 # set_max_delay -datapath_only 6 -from  [get_clocks clk_controller_clk_wiz_0] -to [get_clocks clk_camera_clk_wiz_0]
 # set_max_delay -datapath_only 6 -from  [get_clocks clk_camera_clk_wiz_0] -to [get_clocks clk_controller_clk_wiz_0]
 
+# tuner clock domain crossing
+set_max_delay -datapath_only 6 -from [get_cells -hier -filter {NAME =~ */data_hold_reg*}] -to [get_cells -hier -filter {NAME =~ */dst_data_reg*}]
+# dram fifo gray pointer crossings
+set_max_delay -datapath_only 6 -from [get_cells -hier -filter {NAME =~ highdef_fb/*/src_gray_ff_reg*}] -to [get_cells -hier -regexp {highdef_fb/.*/dest_graysync_ff_reg\[0\].*}]
+# dram fifo reset synchronizers
+set_false_path -to [get_pins -hier -regexp {highdef_fb/.*/xpm_fifo_rst_inst/.*syncstages_ff_reg\[0\]/D}]
+
+# request and ack synchronizers
+set_false_path -to [get_pins -hier -regexp {.*\/req_sync_reg\[0\]/D}]
+set_false_path -to [get_pins -hier -regexp {.*\/ack_sync_reg\[0\]/D}]
+
 # USER GREEN LEDS
 
 set_property -dict {PACKAGE_PIN C13  IOSTANDARD LVCMOS33} [ get_ports {led[0]} ]
