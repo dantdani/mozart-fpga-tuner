@@ -14,6 +14,7 @@ module mozart_dial_loader #(
 
     typedef enum logic [1:0] {
         FETCH, 
+        LOAD,
         STREAM,
         DONE} state_t;
     state_t state;
@@ -27,7 +28,7 @@ module mozart_dial_loader #(
 
     logic [ADDR_W-1:0] addr;
     logic [31:0] word_q;
-    logic [15:0] run_index;
+    logic [15:0] run_remaining;
 
     always_ff @(posedge clk)
         if (!rst && state == FETCH) begin
@@ -41,12 +42,20 @@ module mozart_dial_loader #(
         if (rst) begin
             state <= FETCH;
             addr <= '0;
-            run_index <= '0;
+            run_remaining <= '0;
             x <= '0;
             y <= '0;
         end else begin
             case (state)
-                FETCH: state <= STREAM;
+                FETCH: begin
+                    state <= LOAD;
+                end
+
+                LOAD: begin
+                    run_remaining <= word_q[31:16];
+                    state <= STREAM;
+                end
+
                 STREAM: if (ready) begin
                     if (x == 11'd1279 && y == 10'd719) begin
                         state <= DONE;
@@ -57,15 +66,16 @@ module mozart_dial_loader #(
                         end else begin
                             x <= x + 1'b1;
                         end
-                        if (run_index == word_q[31:16]) begin
-                            run_index <= '0;
+
+                        if (run_remaining == 0) begin
                             addr <= addr + 1'b1;
                             state <= FETCH;
                         end else begin
-                            run_index <= run_index + 1'b1;
+                            run_remaining <= run_remaining - 1'b1;
                         end
                     end
                 end
+
                 DONE: ;
                 default: state <= FETCH;
             endcase
