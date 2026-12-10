@@ -29,10 +29,7 @@ NUM_SAMPLES = 96
 BUFFER_DEPTH = 8192
 
 
-# ============================================================
 # Python Reference Model
-# ============================================================
-
 def sine_sample(n):
     """Generate signed 24-bit SPH0645 PCM."""
 
@@ -74,10 +71,7 @@ def pcm24_to_pcm16(sample):
     return signed_16(sample >> 8)
 
 
-# ============================================================
 # Reset Helper
-# ============================================================
-
 async def reset_dut(dut):
     """Initialize and reset the audio frontend."""
 
@@ -88,9 +82,7 @@ async def reset_dut(dut):
     dut.rd_en.value = 0
     dut.rd_addr.value = 0
 
-    cocotb.start_soon(
-        Clock(dut.clk, 10, unit="ns").start()
-    )
+    cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
 
     await ClockCycles(dut.clk, 5)
 
@@ -98,10 +90,7 @@ async def reset_dut(dut):
     dut.rst_n.value = 1
 
 
-# ============================================================
 # Simulated SPH0645 Microphone
-# ============================================================
-
 async def drive_microphone(dut, expected):
     """
     Drive a left-channel SPH0645-style I2S stream.
@@ -156,10 +145,7 @@ async def drive_microphone(dut, expected):
             dut.mic_sd.value = 0
 
 
-# ============================================================
 # Check Receiver PCM24
-# ============================================================
-
 async def check_receiver(dut, expected):
     """Verify all reconstructed I2S samples."""
 
@@ -201,15 +187,10 @@ async def check_receiver(dut, expected):
         )
 
 
-# ============================================================
-# Check Circular BRAM
-# ============================================================
-
+# Circular BRAM
 async def check_bram(dut):
     """
-    Read stored PCM16 samples from circular BRAM.
-
-    Compare against the Python PCM conversion reference.
+    Read stored PCM16 samples from circular BRAM. Compare against the Python PCM conversion reference.
     """
 
     # Allow PCM converter and BRAM write pipelines to drain.
@@ -230,9 +211,7 @@ async def check_bram(dut):
 
         expected_pcm24 = sine_sample(addr)
 
-        expected_pcm16 = pcm24_to_pcm16(
-            expected_pcm24
-        )
+        expected_pcm16 = pcm24_to_pcm16(expected_pcm24)
 
         # Apply read request away from rising edge
         await FallingEdge(dut.clk)
@@ -279,10 +258,7 @@ async def check_bram(dut):
     )
 
 
-# ============================================================
-# Test 1: Complete Audio Frontend
-# ============================================================
-
+# Complete Audio Frontend
 @cocotb.test()
 async def test_audio_frontend_sine(dut):
     """Test microphone -> receiver -> PCM -> BRAM."""
@@ -316,10 +292,7 @@ async def test_audio_frontend_sine(dut):
     )
 
 
-# ============================================================
-# Test 2: I2S Clock Timing
-# ============================================================
-
+# I2S Clock Timing
 @cocotb.test()
 async def test_i2s_timing(dut):
     """Verify microphone SCK and WS timing."""
@@ -380,11 +353,6 @@ async def test_i2s_timing(dut):
     dut._log.info(
         "PASS: SCK frequency and WS framing"
     )
-
-
-# ============================================================
-# Cocotb Runner
-# ============================================================
 
 def audio_frontend_runner():
     """Complete frontend simulation runner."""

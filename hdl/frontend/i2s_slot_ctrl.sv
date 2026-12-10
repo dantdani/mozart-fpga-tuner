@@ -1,7 +1,7 @@
 `default_nettype none
 
 module i2s_slot_ctrl #(
-    parameter int CLK_FREQ_HZ    = 100_000_000, // 1 GHz
+    parameter int CLK_FREQ_HZ    = 100_000_000, // 100 Mhz
     parameter int SAMPLE_RATE_HZ = 48_000, // 48 KHz
     parameter bit MIC_CHANNEL    = 1'b0
 )(

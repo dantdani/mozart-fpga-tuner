@@ -1,5 +1,6 @@
 `default_nettype none
 
+// stores 4096 signed 16-bit PCM audio samples in a circular bram
 module audio_circular_bram #(
     parameter int SAMPLE_WIDTH = 16,
     parameter int BUFFER_DEPTH = 4096,
@@ -23,13 +24,10 @@ module audio_circular_bram #(
     output logic [ADDR_WIDTH-1:0] wr_ptr,
     output logic buffer_full
 );
-
-    // Stores 4096 signed 16-bit PCM audio samples.
-    // Port A: continuous audio writes.
-    // Port B: FFT reads.
+    // port A: audio writes or FFT reads
+    // port B: FFT reads
     logic [ADDR_WIDTH:0] sample_count;
     
-    // wire [SAMPLE_WIDTH-1:0] unused_data;
 
     // port A write now is only reading
     // to allow to vals being sent out in a cycle we use it to both read and write
@@ -74,7 +72,7 @@ module audio_circular_bram #(
         .doutb(rd_data_b)
     );
 
-    // Circular write pointer and buffer status
+    // write pointer and buffer status
     always_ff @(posedge clk) begin
         if (!rst_n) begin
             wr_ptr <= '0;
@@ -99,7 +97,6 @@ module audio_circular_bram #(
         end
     end
 
-    // Read valid follows the synchronous BRAM read
     always_ff @(posedge clk) begin
         if (!rst_n)
             rd_valid <= 1'b0;

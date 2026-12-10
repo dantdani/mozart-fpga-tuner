@@ -4,9 +4,8 @@ module audio_frontend #(
     parameter int CLK_FREQ_HZ = 100_000_000,
     parameter int SAMPLE_RATE_HZ = 48_000,
     parameter bit MIC_CHANNEL = 1'b0,
-    parameter int BUFFER_DEPTH = 8192,
-    parameter bit AGC_ENABLE = 1'b0,
-    parameter bit DC_REMOVE_ENABLE = 1'b0,
+    parameter int BUFFER_DEPTH = 4096,
+    parameter bit DC_REMOVE_ENABLE = 1'b1,
     parameter int ADDR_WIDTH = $clog2(BUFFER_DEPTH)
 )(
     input wire clk,
@@ -19,9 +18,13 @@ module audio_frontend #(
 
     // FFT buffer read interface
     input wire rd_en,
-    input wire [ADDR_WIDTH-1:0] rd_addr,
-    output logic signed [15:0] rd_data,
-    output logic rd_valid,
+    input wire [ADDR_WIDTH-1:0] rd_addr_a,
+    input wire [ADDR_WIDTH-1:0] rd_addr_b,
+
+    output wire signed [15:0] rd_data_a,
+    output wire signed [15:0] rd_data_b,
+    output wire rd_valid,
+    output wire rd_ready,
 
     // buffer status
     output logic [ADDR_WIDTH-1:0] wr_ptr,
@@ -40,9 +43,6 @@ module audio_frontend #(
 
     logic signed [15:0] dc_sample;
     logic dc_valid;
-
-    logic signed [15:0] agc_sample;
-    logic agc_valid;
 
     // instantiate receiver module
     i2s_rx #(
@@ -97,6 +97,8 @@ module audio_frontend #(
         end
     endgenerate
 
+    
+
 
     // Audio BRAMs storage
     audio_circular_bram #(
@@ -111,14 +113,14 @@ module audio_frontend #(
         .sample_valid(dc_valid),
 
         .rd_en(rd_en),
-        .rd_addr_a(rd_addr),
-        .rd_addr_b({ADDR_WIDTH{1'b0}}),
-        
-        .rd_data_a(rd_data),
-        .rd_data_b(),
-        
+        .rd_addr_a(rd_addr_a),
+        .rd_addr_b(rd_addr_b),
+
+        .rd_data_a(rd_data_a),
+        .rd_data_b(rd_data_b),
+
         .rd_valid(rd_valid),
-        .rd_ready(),
+        .rd_ready(rd_ready),
 
         .wr_ptr(wr_ptr),
         .buffer_full(buffer_full)

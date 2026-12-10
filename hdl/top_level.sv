@@ -14,16 +14,37 @@ module top_level (
   output logic [2:0]    rgb0, //rgb led
   output logic [2:0]    rgb1, //rgb led
 
-  // output logic [2:0] hdmi_tx_p, //hdmi output signals (positives) (blue, green, red)
-  // output logic [2:0] hdmi_tx_n, //hdmi output signals (negatives) (blue, green, red)
-  // output logic hdmi_clk_p, hdmi_clk_n, //differential hdmi clock
+  output logic [2:0] hdmi_tx_p, //hdmi output signals (positives) (blue, green, red)
+  output logic [2:0] hdmi_tx_n, //hdmi output signals (negatives) (blue, green, red)
+  output logic hdmi_clk_p, hdmi_clk_n, //differential hdmi clock
+
+  // dram controller interface
+  inout  wire [15:0] ddr3_dq,
+  inout  wire [1:0]  ddr3_dqs_n, 
+  inout  wire [1:0]  ddr3_dqs_p,
+  output wire [13:0] ddr3_addr,
+  output wire [2:0]  ddr3_ba,
+  output wire        ddr3_ras_n, 
+  output wire        ddr3_cas_n, 
+  output wire        ddr3_we_n,
+  output wire        ddr3_reset_n,
+  output wire        ddr3_clk_p, 
+  output wire        ddr3_clk_n,
+  output wire        ddr3_clke,
+  output wire [1:0]  ddr3_dm,
+  output wire        ddr3_odt,
   
   output wire [3:0]     ss0_an, ss1_an, //seven segment dec anode
   output wire [6:0]     ss0_c, ss1_c //seven segment dec cathode
 );
+  wire clk_100_ibuf;
+  wire clk_sys;
+
+  IBUF sysclk_ibuf (.I(clk_100mhz), .O(clk_100_ibuf));
+  BUFG sysclk_bufg (.I(clk_100_ibuf), .O(clk_sys));
 
   logic [1:0] rst_pipe = 2'b11;
-  always_ff @(posedge clk_100mhz) begin
+  always_ff @(posedge clk_sys) begin
     rst_pipe <= {rst_pipe[0], btn[0]};
   end
   wire sys_rst = rst_pipe[1];
@@ -34,30 +55,29 @@ module top_level (
 
   // assign {hdmi_tx_p, hdmi_tx_n, hdmi_clk_p, hdmi_clk_n} = '0;
 
-  logic signed [15:0]     audio_rd_data;
   logic                   audio_rd_valid;
 
   logic [11:0]            audio_wr_ptr;
   logic                   audio_buffer_full;
 
   logic                   audio_rd_en;
-  logic [11:0]            audio_rd_addr;
+  logic [11:0]            audio_rd_addr_a; 
+  logic [11:0]            audio_rd_addr_b;
+  logic signed [15:0]     audio_rd_data_a; 
+  logic signed [15:0]     audio_rd_data_b;
+  logic                   audio_rd_ready;
 
   logic signed [15:0]     mic_pcm;
   logic                   mic_pcm_valid;
-
-  assign audio_rd_en = sw[15];
-  assign audio_rd_addr = sw[11:0];
 
   audio_frontend #(
     .CLK_FREQ_HZ(100_000_000),
     .SAMPLE_RATE_HZ(48_000),
     .MIC_CHANNEL(1'b0),
     .BUFFER_DEPTH(4096),
-    .AGC_ENABLE(1'b0),
     .DC_REMOVE_ENABLE(1'b1)
   ) audio_frontend_inst (
-    .clk(clk_100mhz),
+    .clk(clk_sys),
     .rst_n(~sys_rst),
 
     .mic_sd(mic_sd),
@@ -65,10 +85,13 @@ module top_level (
     .mic_ws(mic_ws),
 
     .rd_en(audio_rd_en),
-    .rd_addr(audio_rd_addr),
+    .rd_addr_a(audio_rd_addr_a),
+    .rd_addr_b(audio_rd_addr_b),
 
-    .rd_data(audio_rd_data),
+    .rd_data_a(audio_rd_data_a),
+    .rd_data_b(audio_rd_data_b),
     .rd_valid(audio_rd_valid),
+    .rd_ready(audio_rd_ready),
 
     .wr_ptr(audio_wr_ptr),
     .buffer_full(audio_buffer_full),
@@ -91,7 +114,7 @@ module top_level (
   assign next_peak = (abs_pcm > window_peak) ? abs_pcm : window_peak;
 
   // Track peak PCM amplitude over 100 ms
-  always_ff @(posedge clk_100mhz) begin
+  always_ff @(posedge clk_sys) begin
     if (sys_rst) begin
       sample_count <= '0;
       window_peak <= '0;
@@ -122,82 +145,113 @@ module top_level (
     end
   end
 
-  // collect one mic pair, fetch its Hann coefficients, then feed fft_impl.
   typedef enum logic [2:0] {
-    START_FRAME, LOAD_PAIR, REQUEST_HANN, WAIT_HANN,
-    WAIT_SPECTRUM, WAIT_PITCH
+      WAIT_BUFFER,
+      START_FRAME,
+      REQUEST_PAIR,
+      WAIT_PAIR,
+      REQUEST_HANN,
+      WAIT_HANN,
+      WAIT_SPECTRUM,
+      WAIT_PITCH
   } frame_state_t;
 
   frame_state_t frame_state;
+
   logic [10:0] pair_index;
-  logic have_first;
+  logic [11:0] frame_base;
   logic signed [15:0] pair_a, pair_b;
 
+  // circular BRAM read interface
+  assign audio_rd_en = !sys_rst && (frame_state == REQUEST_PAIR);
+
+  assign audio_rd_addr_a = frame_base + {pair_index, 1'b0};
+  assign audio_rd_addr_b = frame_base + {pair_index, 1'b1};
+
+  // FFT and Hann interfaces
   wire fft_frame_start = !sys_rst && (frame_state == START_FRAME);
+
   wire hann_read_en = !sys_rst && (frame_state == REQUEST_HANN);
+
   wire [15:0] coeff_a, coeff_b;
   wire coeff_valid;
 
-  // Hold pair_a / pair_b until the corresponding coefficients return.
-  wire pair_valid =
-      !sys_rst && (frame_state == WAIT_HANN) && coeff_valid;
-
+  wire pair_valid = !sys_rst && (frame_state == WAIT_HANN) && coeff_valid;
   wire spectrum_ready, pitch_frame_done;
-  wire pitch_frame_start =
-      !sys_rst && (frame_state == WAIT_SPECTRUM) && spectrum_ready;
 
-  always_ff @(posedge clk_100mhz) begin
+  wire pitch_frame_start = !sys_rst && (frame_state == WAIT_SPECTRUM) && spectrum_ready;
+
+  always_ff @(posedge clk_sys) begin
     if (sys_rst) begin
-      frame_state <= START_FRAME;
-      pair_index <= '0;
-      have_first <= 1'b0;
-      pair_a <= '0;
-      pair_b <= '0;
+        frame_state <= WAIT_BUFFER;
+        pair_index <= '0;
+        frame_base <= '0;
+        pair_a <= '0;
+        pair_b <= '0;
     end else begin
       case (frame_state)
-        START_FRAME: begin
-          pair_index <= '0;
-          have_first <= mic_pcm_valid;
-          if (mic_pcm_valid)
-            pair_a <= mic_pcm;
-          frame_state <= LOAD_PAIR;
-        end
-
-        LOAD_PAIR: if (mic_pcm_valid) begin
-          if (!have_first) begin
-            pair_a <= mic_pcm;
-            have_first <= 1'b1;
-          end else begin
-            pair_b <= mic_pcm;
-            have_first <= 1'b0;
-            frame_state <= REQUEST_HANN;
+          WAIT_BUFFER: begin
+            if (audio_buffer_full)
+              frame_state <= START_FRAME;
           end
-        end
 
-        REQUEST_HANN: frame_state <= WAIT_HANN;
+          START_FRAME: begin
+            pair_index <= '0;
 
-        WAIT_HANN: if (pair_valid) begin
-          if (pair_index == 11'd2047) begin
-            frame_state <= WAIT_SPECTRUM;
-          end else begin
-            pair_index <= pair_index + 11'd1;
-            frame_state <= LOAD_PAIR;
+            // the next write address is also the oldest sample
+            // once the 4096-entry circular buffer is full
+            frame_base <= audio_wr_ptr;
+
+            frame_state <= REQUEST_PAIR;
           end
-        end
 
-        WAIT_SPECTRUM: if (spectrum_ready)
-          frame_state <= WAIT_PITCH;
+          REQUEST_PAIR: begin
+            // microphone writes take priority over FFT reads
+            if (audio_rd_ready)
+              frame_state <= WAIT_PAIR;
+          end
 
-        WAIT_PITCH: if (pitch_frame_done)
-          frame_state <= START_FRAME;
+          WAIT_PAIR: begin
+            if (audio_rd_valid) begin
+              pair_a <= audio_rd_data_a;
+              pair_b <= audio_rd_data_b;
+              frame_state <= REQUEST_HANN;
+            end
+          end
 
-        default: frame_state <= START_FRAME;
+          REQUEST_HANN: begin
+            frame_state <= WAIT_HANN;
+          end
+
+          WAIT_HANN: begin
+              if (pair_valid) begin
+                if (pair_index == 11'd2047) begin
+                  frame_state <= WAIT_SPECTRUM;
+                end else begin
+                  pair_index <= pair_index + 1'b1;
+                  frame_state <= REQUEST_PAIR;
+                end
+              end
+          end
+
+          WAIT_SPECTRUM: begin
+            if (spectrum_ready)
+              frame_state <= WAIT_PITCH;
+          end
+
+          WAIT_PITCH: begin
+            if (pitch_frame_done)
+              frame_state <= START_FRAME;
+          end
+
+          default: frame_state <= WAIT_BUFFER;
       endcase
     end
   end
 
+
   window_coefficients_bram hann_bram (
-    .clk(clk_100mhz),
+    .clk(clk_sys),
     .rst(sys_rst),
     .coeff_addr_a({pair_index, 1'b0}),
     .coeff_addr_b({pair_index, 1'b1}),
@@ -213,7 +267,7 @@ module top_level (
   wire [31:0] spectrum_max_power;
 
   fft_impl #(.FFT_POINTS(4096)) fft_inst (
-    .clk(clk_100mhz),
+    .clk(clk_sys),
     .rst(sys_rst),
     .start(1'b1),  // fft_impl gates this with its internal frame_ready
     .busy(),
@@ -246,7 +300,7 @@ module top_level (
   logic [15:0]      confidence_out;
 
   fundamental_freq_detector ffd_inst (
-    .clk(clk_100mhz),
+    .clk(clk_sys),
     .rst(sys_rst),
     .spectrum_power(spectrum_power),
     .spectrum_bin_index(12'd0),
@@ -287,7 +341,7 @@ module top_level (
   assign pitch_frame_done = (neighbor_state == NB_SKIP) ||
       ((neighbor_state == NB_ENHANCE) && enhanced_freq_valid);
 
-  always_ff @(posedge clk_100mhz) begin
+  always_ff @(posedge clk_sys) begin
     if (sys_rst) begin
       neighbor_state <= NB_IDLE;
       peak_bin_q     <= '0;
@@ -337,7 +391,7 @@ module top_level (
   end
 
   freq_enhancer freq_inst (
-    .clk(clk_100mhz),
+    .clk(clk_sys),
     .rst(sys_rst),
 
     .fundamental_bin_index(peak_bin_q),
@@ -355,7 +409,7 @@ module top_level (
   wire stable_note_valid;
 
   freq_to_note_converter freq_to_note_inst (
-    .clk(clk_100mhz),
+    .clk(clk_sys),
     .rst(sys_rst),
 
     .enhanced_freq(enhanced_freq),
@@ -371,7 +425,7 @@ module top_level (
   wire final_stable_note_valid;
 
    note_smoother smoother_inst (
-    .clk(clk_100mhz),
+    .clk(clk_sys),
     .rst(sys_rst),
 
     .detected_note_number(stable_note_number),
@@ -386,13 +440,13 @@ module top_level (
 
   // BTN1 starts a take, SW4 arms/stops it, and SW[3:0] selects MIDI 60–75.
   // SW14 enables a fake G#4 at +12 cents. Target A4 then gives -088.
-  logic [6:0] ctrl_meta, ctrl_sync;
+  logic [8:0] ctrl_meta, ctrl_sync;
   logic start_q, arm_q, taking, frozen;
 
-  wire arm = ctrl_sync[4];
-  wire fake = ctrl_sync[5];
-  wire start_edge = ctrl_sync[6] && !start_q;
-  wire [6:0] selected_target = 7'd60 + {3'd0, ctrl_sync[3:0]};
+  wire arm = ctrl_sync[6];
+  wire fake = ctrl_sync[7];
+  wire start_edge = ctrl_sync[8] && !start_q;
+  wire [6:0] selected_target = (ctrl_sync[5:0] > 6'd48) ? 7'd88 : 7'd40 + {1'b0, ctrl_sync[5:0]};
 
   wire [6:0] pitch_midi = fake ? 7'd68 : final_stable_note_number;
   wire signed [15:0] pitch_cents = fake ? 16'sd12 : final_stable_cents_offset;
@@ -406,7 +460,7 @@ module top_level (
   logic signed [15:0] last_cents, take_cents;
   logic take_valid;
 
-  always_ff @(posedge clk_100mhz) begin
+  always_ff @(posedge clk_sys) begin
     if (sys_rst) begin
       ctrl_meta <= '0;
       ctrl_sync <= '0;
@@ -422,9 +476,9 @@ module top_level (
       take_valid <= 1'b0;
       note_age <= NOTE_TIMEOUT;
     end else begin
-      ctrl_meta <= {btn[1], sw[14], sw[4:0]};
+      ctrl_meta <= {btn[1], sw[14], sw[6:0]};
       ctrl_sync <= ctrl_meta;
-      start_q <= ctrl_sync[6];
+      start_q <= ctrl_sync[8];
       arm_q <= arm;
 
       if (pitch_valid) begin
@@ -470,7 +524,7 @@ module top_level (
   wire signed [17:0] target_cents = midi_delta * 18'sd100 + $signed({{2{show_cents[15]}}, show_cents});
 
   mozart_board_digits sevenseg (
-    .clk(clk_100mhz),
+    .clk(clk_sys),
     .rst(sys_rst),
     .note_valid(show_valid),
     .midi(show_midi),
@@ -480,6 +534,296 @@ module top_level (
     .ss1_an(ss1_an),
     .ss0_c(ss0_c),
     .ss1_c(ss1_c)
+  );
+
+  // Lab 7 clock tree. clk_camera also feeds the DDR3 reference clock.
+  wire clk_camera, clk_controller, clk_ddr3, clk_ddr3_90;
+  wire clk_100_passthrough, clk_pixel, clk_5x;
+  wire lab06_clk_locked, hdmi_locked;
+
+  ddr3_clock_gen lcw (
+    .reset(btn[0]), 
+    .clk_in1(clk_100_ibuf),
+    .clk_camera(clk_camera), 
+    .clk_xc(),
+    .clk_passthrough(clk_100_passthrough),
+    .clk_controller(clk_controller),
+    .clk_ddr3(clk_ddr3), 
+    .clk_ddr3_90(clk_ddr3_90),
+    .locked(lab06_clk_locked)
+  );
+
+  cw_hdmi_clk_wiz wizard_hdmi (
+    .sysclk(clk_100_passthrough),
+    .clk_pixel(clk_pixel), 
+    .clk_tmds(clk_5x),
+    .reset(1'b0), 
+    .locked(hdmi_locked)
+  );
+
+  // Assert reset on button/lock loss, release in each local domain.
+  wire mem_reset_req = btn[0] || !lab06_clk_locked || !hdmi_locked;
+  wire pix_reset_req = mem_reset_req;
+
+  logic [1:0] src_rst_q = 2'b11;
+  logic [1:0] mem_rst_q = 2'b11;
+  logic [1:0] pix_rst_q = 2'b11;
+
+  always_ff @(posedge clk_camera or posedge mem_reset_req)
+    if (mem_reset_req) begin
+        src_rst_q <= 2'b11;
+    end else begin
+        src_rst_q <= {src_rst_q[0], 1'b0};
+    end 
+
+  always_ff @(posedge clk_controller or posedge mem_reset_req)
+    if (mem_reset_req) begin 
+        mem_rst_q <= 2'b11;
+    end else begin
+        mem_rst_q <= {mem_rst_q[0], 1'b0};
+    end
+
+  always_ff @(posedge clk_pixel or posedge pix_reset_req)
+    if (pix_reset_req) begin
+        pix_rst_q <= 2'b11;
+    end else begin
+        pix_rst_q <= {pix_rst_q[0], 1'b0};
+    end
+
+  wire sys_rst_camera = src_rst_q[1];
+  wire sys_rst_controller = mem_rst_q[1];
+  wire sys_rst_pixel = pix_rst_q[1];
+
+  // 720p HDMI read-side raster.
+  wire [10:0] h_count_hdmi;
+  wire [9:0] v_count_hdmi;
+  wire h_sync_hdmi; 
+  wire v_sync_hdmi;
+  wire active_draw_hdmi;
+  wire new_frame_hdmi;
+
+  video_sig_gen vsg (
+    .pixel_clk(clk_pixel), 
+    .rst(sys_rst_pixel),
+    .h_count(h_count_hdmi), 
+    .v_count(v_count_hdmi),
+    .h_sync(h_sync_hdmi), 
+    .v_sync(v_sync_hdmi),
+    .active_draw(active_draw_hdmi), 
+    .new_frame(new_frame_hdmi), 
+    .frame_count()
+  );
+
+  wire [10:0] bg_x;
+  wire [9:0]  bg_y;
+  wire        bg_valid, bg_ready;
+  wire [15:0] bg_pixel;
+
+  mozart_dial_loader bg_loader (
+    .clk   (clk_camera),
+    .rst   (sys_rst_camera),
+    .ready (bg_ready),
+    .valid (bg_valid),
+    .x     (bg_x),
+    .y     (bg_y),
+    .pixel (bg_pixel)
+  );
+
+  wire [15:0] frame_buff_dram;
+
+  high_definition_frame_buffer highdef_fb (
+    .clk_camera(clk_camera), 
+    .sys_rst_camera(sys_rst_camera),
+    .camera_valid(bg_valid), 
+    .camera_pixel(bg_pixel),
+    .camera_h_count(bg_x), 
+    .camera_v_count(bg_y),
+
+    .clk_pixel(clk_pixel), 
+    .sys_rst_pixel(sys_rst_pixel),
+    .active_draw_hdmi(active_draw_hdmi),
+    .h_count_hdmi(h_count_hdmi), 
+    .v_count_hdmi(v_count_hdmi),
+    .frame_buff_dram(frame_buff_dram),
+    .camera_ready(bg_ready),
+
+    .clk_controller(clk_controller),
+    .clk_ddr3(clk_ddr3), 
+    .clk_ddr3_90(clk_ddr3_90),
+    .i_ref_clk(clk_camera), 
+    .i_rst(sys_rst_controller),
+    .ddr3_clk_locked(lab06_clk_locked),
+
+    .ddr3_dq(ddr3_dq), 
+    .ddr3_dqs_n(ddr3_dqs_n), 
+    .ddr3_dqs_p(ddr3_dqs_p),
+    .ddr3_addr(ddr3_addr), 
+    .ddr3_ba(ddr3_ba),
+    .ddr3_ras_n(ddr3_ras_n), 
+    .ddr3_cas_n(ddr3_cas_n),
+    .ddr3_we_n(ddr3_we_n), 
+    .ddr3_reset_n(ddr3_reset_n),
+    .ddr3_clk_p(ddr3_clk_p), 
+    .ddr3_clk_n(ddr3_clk_n),
+    .ddr3_clke(ddr3_clke), 
+    .ddr3_dm(ddr3_dm), 
+    .ddr3_odt(ddr3_odt)
+  );
+
+  // RGB565 -> RGB888. This is where the Mozart overlay will go.
+  wire [23:0] bg_rgb = {
+    frame_buff_dram[15:11], frame_buff_dram[15:13],
+    frame_buff_dram[10:5],  frame_buff_dram[10:9],
+    frame_buff_dram[4:0],   frame_buff_dram[4:2]
+  };
+
+  wire [7:0] red, green, blue;
+  wire ui_h_sync, ui_v_sync, ui_active_draw;
+
+  // Reset both sides of the UI mailbox when HDMI loses lock.
+  logic [1:0] ui_src_rst_q = 2'b11;
+  always_ff @(posedge clk_sys or posedge pix_reset_req) begin
+      if (pix_reset_req) begin
+        ui_src_rst_q <= 2'b11;
+      end else begin
+        ui_src_rst_q <= {ui_src_rst_q[0], 1'b0};
+      end
+  end
+
+  // 100 ms per step at 100 MHz.
+  localparam logic [23:0] FAKE_STEP_LAST = 24'd9_999_999;
+
+  logic [23:0] fake_meter_count;
+  logic [4:0]  fake_mic_level;
+  logic        fake_meter_down;
+
+  always_ff @(posedge clk_sys) begin
+      if (sys_rst || !fake) begin
+          fake_meter_count <= '0;
+          fake_mic_level   <= '0;
+          fake_meter_down  <= 1'b0;
+      end else if (fake_meter_count == FAKE_STEP_LAST) begin
+          fake_meter_count <= '0;
+
+          if (!fake_meter_down) begin
+              fake_mic_level <= fake_mic_level + 5'd1;
+              if (fake_mic_level == 5'd15)
+                  fake_meter_down <= 1'b1;
+          end else begin
+              fake_mic_level <= fake_mic_level - 5'd1;
+              if (fake_mic_level == 5'd1)
+                  fake_meter_down <= 1'b0;
+          end
+      end else begin
+          fake_meter_count <= fake_meter_count + 24'd1;
+      end
+  end
+
+  wire [4:0] mic_level = fake ? fake_mic_level : display_peak[15:11];
+
+  tuner_video_pipeline tuner_ui (
+    .audio_clk(clk_sys),
+    .audio_rst(sys_rst || ui_src_rst_q[1]),
+    .pixel_clk(clk_pixel),
+    .pixel_rst(sys_rst_pixel),
+
+    .h_count(h_count_hdmi),
+    .v_count(v_count_hdmi),
+    .new_frame(new_frame_hdmi),
+    .raw_h_sync(h_sync_hdmi),
+    .raw_v_sync(v_sync_hdmi),
+    .raw_active_draw(active_draw_hdmi),
+    .bg_rgb(bg_rgb),
+    .mic_level(mic_level),
+
+    .target_midi(show_target),
+    .detected_midi(show_midi),
+    .target_cents(target_cents),
+    .pitch_valid(show_valid),
+
+    .pixel_red(red),
+    .pixel_green(green),
+    .pixel_blue(blue),
+    .h_sync(ui_h_sync),
+    .v_sync(ui_v_sync),
+    .active_draw(ui_active_draw)
+  );
+
+  wire [9:0] tmds_10b [0:2];
+  wire [2:0] tmds_signal;
+
+  tmds_encoder tmds_red (
+    .clk(clk_pixel), 
+    .rst(sys_rst_pixel), 
+    .video_data(red),
+    .control(2'b00), 
+    .video_enable(ui_active_draw), 
+    .tmds(tmds_10b[2])
+  );
+
+  tmds_encoder tmds_green (
+    .clk(clk_pixel), 
+    .rst(sys_rst_pixel), 
+    .video_data(green),
+    .control(2'b00), 
+    .video_enable(ui_active_draw), 
+    .tmds(tmds_10b[1])
+  );
+
+  tmds_encoder tmds_blue (
+    .clk(clk_pixel), 
+    .rst(sys_rst_pixel), 
+    .video_data(blue),
+    .control({ui_v_sync, ui_h_sync}),
+    .video_enable(ui_active_draw), 
+    .tmds(tmds_10b[0])
+  );
+
+  tmds_serializer red_ser (
+    .clk_pixel(clk_pixel), 
+    .clk_5x(clk_5x), 
+    .rst(sys_rst_pixel),
+    .tmds_in(tmds_10b[2]), 
+    .tmds_out(tmds_signal[2])
+  );
+
+  tmds_serializer green_ser (
+    .clk_pixel(clk_pixel), 
+    .clk_5x(clk_5x), .rst(sys_rst_pixel),
+    .tmds_in(tmds_10b[1]), 
+    .tmds_out(tmds_signal[1])
+  );
+
+  tmds_serializer blue_ser (
+    .clk_pixel(clk_pixel), 
+    .clk_5x(clk_5x), 
+    .rst(sys_rst_pixel),
+    .tmds_in(tmds_10b[0]), 
+    .tmds_out(tmds_signal[0])
+  );
+
+  OBUFDS OBUFDS_blue  (
+    .I(tmds_signal[0]), 
+    .O(hdmi_tx_p[0]), 
+    .OB(hdmi_tx_n[0])
+  );
+
+  OBUFDS OBUFDS_green (
+    .I(tmds_signal[1]), 
+    .O(hdmi_tx_p[1]), 
+    .OB(hdmi_tx_n[1])
+  );
+
+  OBUFDS OBUFDS_red (
+    .I(tmds_signal[2]), 
+    .O(hdmi_tx_p[2]), 
+    .OB(hdmi_tx_n[2])
+  );
+
+  OBUFDS OBUFDS_clock (
+    .I(clk_pixel),
+    .O(hdmi_clk_p),
+    .OB(hdmi_clk_n)
   );
 endmodule
 
