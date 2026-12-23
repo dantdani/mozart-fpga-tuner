@@ -30,14 +30,6 @@ Final project for MIT 6.205 (Digital Systems Laboratory), Fall 2026, by Dandi De
 5. **Name it.** The frequency is matched to the nearest note, the error is converted to cents, and a note must be detected three times before the display switches to it.
 6. **Draw it.** The dial background streams from DDR3 while the needle, computed with CORDIC, and the text are overlaid in the pixel clock domain. Pitch results cross clock domains through a handshake.
 
-## Who built what
-
-| | |
-| --- | --- |
-| **Dandi Desta** | FFT engine: butterfly, controller, working memory, twiddle generation and test benches. Pitch-detection tuning: eight-harmonic scoring, silence gate and log-power interpolation |
-| **Nathan** | Audio front end, HDMI and DDR3 display path, user interface, top-level integration and timing closure |
-| **Firaol Lemu** | Hann window, power spectrum, first pitch detector, note and cents conversion, smoothing and CORDIC needle |
-
 ## Controls
 
 | Control | Function |
