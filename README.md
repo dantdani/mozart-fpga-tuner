@@ -10,7 +10,11 @@ Final project for MIT 6.205 (Digital Systems Laboratory), Fall 2026, by Dandi De
 
 ![Mozart running on the Urbana board](docs/mozart_board.jpg)
 
-*Running on the Urbana board: detected note E2, target C4.*
+*On the board with a real guitar: it hears E4 while the target is C4. Those notes are 400 cents apart, so a reading of 384 puts the string 16 cents below E4.*
+
+![Mozart display showing 384 cents above C4](docs/mozart_ui_sharp.png)
+
+*Simulated display for the same reading. The needle stops at 100 cents.*
 
 ## At a glance
 
