@@ -4,13 +4,15 @@ Mozart listens to a guitar through a digital microphone, works out which note is
 
 Final project for MIT 6.205 (Digital Systems Laboratory), Fall 2026, by Dandi Desta, Nathan ([nnt-git13](https://github.com/nnt-git13)) and Firaol Lemu ([firaollemu](https://github.com/firaollemu)).
 
-![Mozart running on the Urbana board](docs/mozart_board.jpg)
+<p align="center">
+  <img src="docs/mozart_ui_sharp.png" width="720" alt="Mozart display showing a note 384 cents above the C4 target">
+</p>
+<p align="center"><em>The HDMI display, with C4 as the target while an E4 string is played. The needle shows how far the note is from the target, up to 100 cents either way. Below it are the target note, the error in cents and the measured frequency. This frame is from simulation.</em></p>
 
-*On the board with a real guitar: it hears E4 while the target is C4. Those notes are 400 cents apart, so a reading of 384 puts the string 16 cents below E4.*
-
-![Mozart display showing 384 cents above C4](docs/mozart_ui_sharp.png)
-
-*Simulated display for the same reading. The needle stops at 100 cents.*
+<p align="center">
+  <img src="docs/mozart_board.jpg" width="480" alt="Mozart running on the Urbana board, reading E4 C4 384">
+</p>
+<p align="center"><em>The same reading on the board with a real guitar. From left to right: the note it hears (E4), the target (C4) and the difference in cents (384). E4 is 400 cents above C4, so this string is about 16 cents flat.</em></p>
 
 ## At a glance
 
