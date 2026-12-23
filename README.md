@@ -4,10 +4,6 @@ Mozart listens to a guitar through a digital microphone, works out which note is
 
 Final project for MIT 6.205 (Digital Systems Laboratory), Fall 2026, by Dandi Desta, Nathan ([nnt-git13](https://github.com/nnt-git13)) and Firaol Lemu ([firaollemu](https://github.com/firaollemu)).
 
-![Mozart display showing A2 in tune](docs/mozart_ui.png)
-
-*Simulated display output, with A2 in tune.*
-
 ![Mozart running on the Urbana board](docs/mozart_board.jpg)
 
 *On the board with a real guitar: it hears E4 while the target is C4. Those notes are 400 cents apart, so a reading of 384 puts the string 16 cents below E4.*
