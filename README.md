@@ -4,9 +4,9 @@ Mozart listens to a guitar through a digital microphone, works out which note is
 
 Final project for MIT 6.205 (Digital Systems Laboratory), Fall 2026, by Dandi Desta, Nathan ([nnt-git13](https://github.com/nnt-git13)) and Firaol Lemu ([firaollemu](https://github.com/firaollemu)).
 
-![Mozart dial face](hdl/dram/mozart_static_background.png)
+![Mozart display showing A2 in tune](docs/mozart_ui.png)
 
-*The dial face stored in DDR3. The needle, note names and microphone level are drawn over it live.*
+*Simulated display output, with A2 in tune.*
 
 ## At a glance
 
@@ -22,21 +22,6 @@ Final project for MIT 6.205 (Digital Systems Laboratory), Fall 2026, by Dandi De
 | Board | Urbana, Spartan-7 XC7S50 |
 
 ## How it works
-
-```mermaid
-flowchart LR
-    MIC[I2S microphone] --> FE[Audio front end<br/>DC removal, PCM16]
-    FE --> BUF[4096-sample<br/>circular buffer]
-    BUF --> WIN[Hann window]
-    WIN --> FFT[4096-point FFT]
-    FFT --> MAG[Power spectrum]
-    MAG --> PITCH[Harmonic scoring]
-    PITCH --> INT[Peak interpolation]
-    INT --> NOTE[Note and cents]
-    NOTE --> SM[Smoothing]
-    SM --> UI[HDMI dial and<br/>seven-segment]
-    DDR[(DDR3 background)] --> UI
-```
 
 1. **Capture.** The front end drives the microphone clocks, removes DC offset and keeps the latest 4096 samples (85 ms) in a circular buffer.
 2. **Transform.** Samples are windowed and written to block RAM in bit-reversed order. One pipelined radix-2 butterfly then works through all 12 stages in place, using Q2.14 twiddle factors.
