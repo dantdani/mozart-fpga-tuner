@@ -8,6 +8,10 @@ Final project for MIT 6.205 (Digital Systems Laboratory), Fall 2026, by Dandi De
 
 *Simulated display output, with A2 in tune.*
 
+![Mozart running on the Urbana board](docs/mozart_board.jpg)
+
+*Running on the Urbana board: detected note E2, target C4.*
+
 ## At a glance
 
 | | |
